@@ -1,0 +1,16 @@
+[progress] seed Rips-ANN training (60 ep)                0.137s | alloc=578.0MiB | N=300
+=== Phase 1: Dual-RKHS Active Orthogonal Synthesis ===
+Round 1 | Items:  500 | Mean d_perp^2: 0.0563 | beta_0=1, beta_1=4, Pers_1=1.2000 (0.29s, live=45.1MiB)
+Round 2 | Items:  700 | Mean d_perp^2: 0.0553 | beta_0=2, beta_1=2, Pers_1=1.2000 (0.30s, live=40.3MiB)
+Round 3 | Items:  900 | Mean d_perp^2: 0.0163 | beta_0=2, beta_1=6, Pers_1=1.2000 (0.29s, live=62.7MiB)
+Round 4 | Items: 1100 | Mean d_perp^2: 0.0367 | beta_0=1, beta_1=6, Pers_1=1.8000 (0.28s, live=59.0MiB)
+
+=== Phase 2: Head-to-Head & Skeleton Ablation (Gate Sizing + StdCell Placement + Hard Knapsack) ===
+Regime: vlsi_gate_sizing   | Greedy: 0.312% | Core(r=2): 0.629% | 0D-ANN: 2.338% | k=0: 0.134% | k=1: 0.079% | k=2 (Hodge): 0.004%
+Regime: stdcell_placement  | Greedy: 0.147% | Core(r=2): 1.183% | 0D-ANN: 2.165% | k=0: 0.095% | k=1: 0.017% | k=2 (Hodge): 0.004%
+Regime: strongly_corr      | Greedy: 0.045% | Core(r=2): 1.405% | 0D-ANN: 2.123% | k=0: 0.035% | k=1: 0.003% | k=2 (Hodge): 0.000%
+Regime: subset_sum         | Greedy: 0.010% | Core(r=2): 0.573% | 0D-ANN: 1.609% | k=0: 0.007% | k=1: 0.000% | k=2 (Hodge): 0.000%
+
+=== Phase 3: 2D Standard Cell Global Placement Grid (8x8 = 64 GCell windows x 200 cells = 12,800 stdcells) ===
+Global Placement 8x8 Grid (12,800 cells) | Total HPWL Gain: 759939.0 / 760005.5 | Gap: 0.0087% | Overflows: 0/64 | Time: 0.550s
+[progress] benchmark complete                            3.377s | live=36.4MiB

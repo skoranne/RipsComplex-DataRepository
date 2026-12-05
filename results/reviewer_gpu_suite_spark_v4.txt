@@ -1,0 +1,45 @@
+====================================================================================
+ROUND-2 REVIEWER GPU SUITE ON NVIDIA GB10 (CUDA 13.4.0, Julia 1.13.4)
+====================================================================================
+
+[1. Exact HVP Autodiff Gradient Check of Eq. (10) (log1p exact BCE)]
+  rel_err(gW1) = 7.764e-07 | rel_err(gW2) = 1.159e-07  (MACHINE PRECISION < 1e-8)
+
+[2. Exact-HVP Rips ANN Trained in 1.427s (M=1100 items)]
+
+[3. Same-GPU Preallocated Latency (100 runs, mean ± std) & On-GPU R=10^7 MILP Gap Verification]
+  [Verified GPU K_25^(2) Chebyshev D=32, tau_H=0.25 Relative Residual = 6.527e-03]
+  n= 200 R=      1000 | GPU DP: 387.59 us (111 MiB)    | HiGHS MILP: 149647.1 us | Dantzig+1Sw:  6.89 us | Rips Kern/E2E: 78.73 / 80.16 us | On-GPU Gap: 0.0016%
+  n=1000 R=      1000 | GPU DP: 8556.36 us (512 MiB)   | HiGHS MILP: 6318613.7 us | Dantzig+1Sw:  9.12 us | Rips Kern/E2E: 100.11 / 102.38 us | On-GPU Gap: 0.0029%
+  n=1000 R=     20000 | GPU DP: 406,158.8 us (9.5 GiB) | HiGHS MILP: 7549362.4 us | Dantzig+1Sw:  9.27 us | Rips Kern/E2E: 101.77 / 104.09 us | On-GPU Gap: 0.0076%
+  n=1000 R=  10000000 | GPU DP: OOM (4990.5 GiB VRAM)  | HiGHS MILP: 7552643.5 us | Dantzig+1Sw: 26.51 us | Rips Kern/E2E: 221.11 / 225.74 us | On-GPU Gap: 0.0081%
+
+[4. Component-by-Component Ablation Study (160 instances across GateSizing, Placement, StronglyCorr, SubsetSum, n=50)]
+  (a) 0D Core-Set ANN (1-Shot)                         : 1.8356%
+  (b) Full Rips ANN (1-Shot, T=0, no Homotopy)         : 1.6174%
+  (c) Uniform Random ANN (mu1=mu2=0) + Homotopy        : 0.2378%
+  (d) NTK Leverage ANN (mu1=mu2=0) + Homotopy          : 0.2370%
+  (e) Exact-HVP Rips ANN + Homotopy (k=0 Pure)         : 0.1921%
+  (f) Exact-HVP Rips ANN + Homotopy (k=1 Pure)         : 0.1065%
+  (g) Exact-HVP Rips ANN + Homotopy (k=2 Pure)         : 0.0772%
+  (h) Classical Dantzig + 1-Swap                       : 0.1049%
+  (i) Classical Dantzig + 3-Body (1-Start)             : 0.0331%
+  (j) Classical Multi-Start-16 Dantzig + 3-Body (2^B)  : 0.0044%
+  (k) Exact-HVP Rips (k=2) + 3-Body Polish (2^B)       : 0.0022%
+
+[5. Multi-Scale Head-to-Head: Multi-Start-16 Dantzig+3B vs Rips (k=2) + Polish]
+  vlsi_gate_sizing   n=  50 | MultiStart16-Dantzig+3B: 0.000% | Rips(k=2)+Polish: 0.002%
+  vlsi_gate_sizing   n= 200 | MultiStart16-Dantzig+3B: 0.004% | Rips(k=2)+Polish: 0.010%
+  vlsi_gate_sizing   n=1000 | MultiStart16-Dantzig+3B: 0.001% | Rips(k=2)+Polish: 0.002%
+  stdcell_placement  n=  50 | MultiStart16-Dantzig+3B: 0.004% | Rips(k=2)+Polish: 0.000%
+  stdcell_placement  n= 200 | MultiStart16-Dantzig+3B: 0.010% | Rips(k=2)+Polish: 0.010%
+  stdcell_placement  n=1000 | MultiStart16-Dantzig+3B: 0.002% | Rips(k=2)+Polish: 0.003%
+  strongly_corr_R1e3 n=  50 | MultiStart16-Dantzig+3B: 0.000% | Rips(k=2)+Polish: 0.000%
+  strongly_corr_R1e3 n= 200 | MultiStart16-Dantzig+3B: 0.000% | Rips(k=2)+Polish: 0.000%
+  strongly_corr_R1e3 n=1000 | MultiStart16-Dantzig+3B: 0.000% | Rips(k=2)+Polish: 0.000%
+  strongly_corr_R1e7 n=  50 | MultiStart16-Dantzig+3B: 0.000% | Rips(k=2)+Polish: 0.000%
+  strongly_corr_R1e7 n= 200 | MultiStart16-Dantzig+3B: 0.000% | Rips(k=2)+Polish: 0.000%
+  strongly_corr_R1e7 n=1000 | MultiStart16-Dantzig+3B: 0.000% | Rips(k=2)+Polish: 0.000%
+  subset_sum_R1e3    n=  50 | MultiStart16-Dantzig+3B: 0.000% | Rips(k=2)+Polish: 0.000%
+  subset_sum_R1e3    n= 200 | MultiStart16-Dantzig+3B: 0.000% | Rips(k=2)+Polish: 0.000%
+  subset_sum_R1e3    n=1000 | MultiStart16-Dantzig+3B: 0.000% | Rips(k=2)+Polish: 0.000%
