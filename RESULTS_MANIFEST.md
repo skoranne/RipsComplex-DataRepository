@@ -4,6 +4,11 @@ Repository: https://github.com/skoranne/RipsComplex-DataRepository
 
 ## (a) Accuracy / PPA gain of RIPS over baselines (measured)
 
+### CPU SOTA (Greedy vs MS16-D3B vs Rips-Homotopy, 12 rows, 30 inst/row)
+Source: `results/full_sota_cpu_spark.txt`, `results/ppa_accuracy_table.md` section I.
+- Rips-Homotopy lowest mean gap on all 12/12 rows (0.0150%..0.0000%) vs Greedy (2.7071%..0.0000%) and MS16-D3B (0.1783%..0.0000%).
+- CPU runtime tradeoff: Rips slower than Greedy; faster than MS16-D3B at n=1000 in 3/4 regimes (15.5s vs 75.1s vlsi, 12.8s vs 52.2s stdcell, 14.2s vs 49.2s strongly_corr, 16.5s vs 1572.8s subset_sum).
+
 ### 1D knapsack / EDA-local subproblem accuracy (GPU TCAD suite, spark-bc08 GB10)
 Source: `results/gpu_tcad_spark_run.txt`
 - n=50/200/1000, regimes vlsi_gate_sizing, stdcell_placement, strongly_corr, subset_sum.
