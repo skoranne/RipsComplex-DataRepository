@@ -1,0 +1,850 @@
+\documentclass[journal]{IEEEtran}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath,amssymb,amsthm,mathtools}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{algorithm}
+\usepackage{algpseudocode}
+\usepackage{xcolor}
+\usepackage{cite}
+\usepackage{microtype}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,shapes.geometric,calc,fit,backgrounds,patterns}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
+\usepackage[colorlinks=true,linkcolor=blue!60!black,citecolor=blue!60!black,urlcolor=blue!60!black]{hyperref}
+
+\newtheorem{definition}{Definition}
+\newtheorem{theorem}{Theorem}
+\newtheorem{proposition}{Proposition}
+\newtheorem{corollary}{Corollary}
+\newtheorem{remark}{Remark}
+
+\DeclareMathOperator{\argmin}{arg\,min}
+\DeclareMathOperator{\argmax}{arg\,max}
+\DeclareMathOperator{\rank}{rank}
+\DeclareMathOperator{\tr}{Tr}
+\DeclareMathOperator{\poly}{poly}
+\DeclareMathOperator{\Span}{span}
+\setcounter{dbltopnumber}{2}
+
+\begin{document}
+
+\title{Simplicial Neural Homotopy Continuation via Centered NTK Vietoris--Rips Complexes for GPU-Accelerated VLSI Physical Synthesis}
+
+\author{Sandeep~Koranne%
+\thanks{S.~Koranne is in West Linn, OR, USA.}}
+
+\maketitle
+
+\begin{abstract}
+Combinatorial EDA subproblems---leakage-budgeted dual-$V_{\mathrm{th}}$ assignment, discrete gate sizing, and congested standard-cell subrow packing---are often handled by branch-and-bound, expanding-core DP, or sequential local exchange. These baselines are strong on 1D 0/1 knapsack but can be GPU-hostile (irregular control flow, pseudo-polynomial $\Theta(nC)$ memory) or break-index-myopic near tied efficiency ratios. We present a fixed-shape, bit-length-independent GPU knapsack kernel with a topology-aware neural prior: a $p{=}241$ SiLU network is actively synthesized on the centered empirical-NTK unit ball via ridge leverage and trained in $1.19\text{~s}$ ($M{=}1{,}100$) with exact second-order HVP backpropagation through a smoothed Rips edge/triangle penalty. Inference uses a universal $K_{25}^{(2)}$ Hodge-$L_1$ filter (Chebyshev semi-iteration), 12-step branchless homotopy, and 64-bit three-body register polish. On 1D knapsack ($n\!\in\!\{50,200,1000\}$, $R\!\le\!10^7$) the kernel reaches $150.4$--$166.7~\mu\text{s}$ end-to-end latency and $0.0081\%$ verified MILP gap while avoiding the $4{,}990.5\text{~GiB}$ Bellman-DP OOM ($45{,}299\times$ over 7.55~s CPU HiGHS MILP). Ablations are reported honestly: 16-start break-window + 3-body polish provides most 1D accuracy; Rips-selected candidates give a small additional gain over budget-matched 16-start Dantzig+3B on the hardest multi-width placement rows (mean $0.0027\%$ vs $0.0044\%$). EDA results are bounded-subproblem/signoff ablations (7nm ASAP7/130nm SkyWater sizing; congested-only Sky130 placement), with mixed outcomes and explicit negative/neutral controls. Limitation: 1D evidence is insufficient for broad superiority; the intended target is coupled-constraint MDKP/multi-choice EDA settings, and a GPU MS16-D3B control remains required.
+\end{abstract}
+
+\begin{IEEEkeywords}
+Approximation algorithms, dual-$V_{\mathrm{th}}$ optimization, electronic design automation, gate sizing, global placement, GPU acceleration, Hodge Laplacian, homotopy continuation, Neural Tangent Kernel, Vietoris--Rips complex.
+\end{IEEEkeywords}
+
+% ==============================================================================
+\section{Introduction}
+% ==============================================================================
+
+\IEEEPARstart{I}{nner-loop} combinatorial optimization kernels in VLSI physical synthesis and signoff timing closure---notably leakage-budgeted dual-$V_{\mathrm{th}}$ cell assignment~\cite{hu2007sensitivity}, discrete gate sizing~\cite{fishburn1985tilos}, and congested multi-row standard cell legalization~\cite{lin2020abcdplace}---repeatedly solve thousands of 0/1 knapsack subproblems across timing-critical cones and placement windows. While GPU-accelerated global placers such as DREAMPlace~\cite{lin2020dreamplace} formulate wirelength and density minimization as continuous tensor operations, discrete post-placement timing repair and subrow packing remain bottlenecked by irregular CPU heuristics.
+
+This execution gap stems from two structural mismatches between classical combinatorial solvers and Single-Instruction Multiple-Thread (SIMT) GPU hardware. First, exact dynamic programming (DP) and Pisinger's minimal or expanding-core algorithms~\cite{pisinger1995expanding,pisinger1997minimal} exhibit pseudo-polynomial $\Theta(nC)$ space-time complexity or data-dependent branch trees. On GPUs, irregular branching induces warp divergence, whereas high-precision physical costs---such as subthreshold FinFET leakage measured in femtowatts or picowatts ($R \sim 10^7$)---inflate batched Bellman DP tables to terabytes of device memory ($4.99\text{~TiB}$ at $n=1{,}000$, batch size $B_{\mathrm{gpu}}=256$). By contrast, a compact neural network coupled with fixed-dimension matrix polynomials executes deterministic general matrix-matrix multiplications (GEMMs) and predicated register operations in $O(1)$ core depth, strictly independent of weight bit-length $\log_2 R$.
+
+Second, passive empirical risk minimization fails on physical synthesis distributions. In standard cell libraries such as 7nm FinFET ASAP7~\cite{clark2016asap7} and 130nm SkyWater, delay reduction $\Delta s_i$ and incremental power or area cost $\Delta P_i$ are strongly correlated ($\Delta s_i \approx \rho^* \Delta P_i + \delta_i$). Consequently, dozens of candidate gates cluster at nearly identical efficiency ratios $\rho_i = p_i / w_i$ around the Dantzig break item $b$. Training a neural scorer on unshifted random instances captures only the coarse 1D efficiency ordering and breaks down when multiple mutually exclusive combinations of tied gates compete for the residual budget $C_{\mathrm{rem}}$.
+
+\subsection{Geometric Intuition: Resolving Combinatorial Ties via Simplicial Topology}
+
+To clarify how higher-dimensional simplicial complexes resolve fractional break-item ties before introducing formal theorems, consider the geometry of item gradients near the Dantzig boundary. Representing candidate items by uncentered neural gradients $\nabla_\theta f_\theta(u_i) \in \mathbb{R}^p$ forces all vectors into a narrow polar cone because the output-bias derivative ($\partial_{b_2} f_\theta \equiv 1$) is identical across inputs. Constructing a 0-dimensional farthest-point core-set~\cite{sener2018active} on uncentered vectors samples only isolated extreme points while leaving dense clusters of tied items unresolved.
+
+Subtracting the batch tangent mean and projecting onto the unit hypersphere $\mathbb{S}^{p-1}$ spreads item representations according to how parameter perturbations co-vary across pairs and triples of gates. In the induced Vietoris--Rips complex $\mathcal{R}_\varepsilon(\hat{\Phi}_\theta)$, a 1-simplex (edge) links two items whose scores respond coherently to small weight updates. During offline training, our 1-simplex orthogonality penalty ($\mu_1$) drives nearby items with opposite optimal binary labels ($y_\alpha \ne y_\beta$) toward orthogonality ($\langle \hat{\phi}_\alpha, \hat{\phi}_\beta\rangle \le 0$), sharpening the separating margin across tied swaps, while our 2-simplex Gram-determinant penalty ($\mu_2$) prevents mixed-label triples from collapsing onto collinear subspaces.
+
+At inference time, within the $m=25$ core window around the break item, three mutually interchangeable gates form a filled 2-simplex ($\tau \in \mathcal{T}_\varepsilon$). Swapping around $\tau$ is locally transitive and introduces no global packing frustration. Conversely, when groups of gates clash asymmetrically under the capacity constraint---for instance, two medium-width cells competing against one wide cell and an alternate pair---they generate a non-bounding 1-cycle, corresponding to a nontrivial homology class in $H_1(\mathcal{R}_\varepsilon) \cong \ker(L_1)$. Filtering a skew-symmetric capacity-clash edge flow $\omega$ through the resolvent $\tau_H(L_1 + \tau_H I)^{-1}$ of the Hodge 1-Laplacian $L_1 = B_1^\top B_1 + B_2 B_2^\top$ cancels transitive 2-simplex cliques ($\mathrm{im}\,B_2$) and gradient flows ($\mathrm{im}\,B_1^\top$), isolating frustrated $H_1$ trade-off cycles to guide a 12-step continuous homotopy continuation and $2^B$ multi-trajectory rollout.
+
+\begin{figure*}[t]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[
+    font=\sffamily\footnotesize,
+    >=Latex,
+    box/.style={draw=black!75, rounded corners=3pt, line width=0.65pt, align=center, inner sep=4.5pt, minimum height=1.10cm},
+    offbox/.style={box, fill=blue!6},
+    onbox/.style={box, fill=teal!10!green!6},
+    membox/.style={box, fill=orange!14, line width=0.9pt},
+    arr/.style={->, line width=0.8pt, draw=black!80},
+    dasharr/.style={->, dashed, line width=0.75pt, draw=blue!70!black}
+]
+% Top group: Offline poly(n_0) synthesis & training
+\draw[rounded corners=5pt, fill=blue!2, draw=blue!45!black, line width=0.7pt] (-0.35, 1.55) rectangle (17.55, 4.45);
+\node[anchor=north west, font=\sffamily\bfseries\footnotesize, text=blue!65!black] at (-0.15, 4.35)
+    {OFFLINE $\poly(n_0)$ TRAINING: Centered Spherical NTK Leverage \& Exact-HVP Simplicial Backprop ($1.19\text{~s}$ at $M=1{,}100$)};
+
+% Bottom group: Online GPU inference
+\draw[rounded corners=5pt, fill=green!3!white, draw=green!45!black, line width=0.7pt] (-0.35, -1.58) rectangle (17.55, 0.85);
+\node[anchor=north east, font=\sffamily\bfseries\footnotesize, text=green!40!black] at (17.35, 0.76)
+    {ONLINE GPU INFERENCE: Preallocated H2D--Sort--Full $p{=}241$ $K_{25}^{(2)}$ Hodge--Homotopy--3-Body--D2H ($150.4$--$166.7~\mu\text{s}$ E2E)};
+
+% Offline nodes (uniform 3-line height)
+\node[offbox, text width=2.65cm] (pool) at (1.15, 3.20)
+    {\textbf{1. Multi-Regime Pool}\\$\{\mathcal{I}^{(1)},\dots,\mathcal{I}^{(P)}\}$\\$\mathbb{S}^1$ Phase Features};
+\node[offbox, text width=2.85cm] (ntk) at (4.55, 3.20)
+    {\textbf{2. Centered NTK Map}\\$\hat{\phi}_\theta(u) \in \mathbb{B}^p \approx \mathbb{S}^{p-1}$\\Gram $K_\theta = \hat{\Phi}_\theta^\top \hat{\Phi}_\theta$};
+\node[offbox, text width=3.15cm] (lev) at (8.15, 3.20)
+    {\textbf{3. Ridge Leverage}\\$d_\perp^2 = \|\hat{\phi}\|_2^2 - k_\theta^\top q_\theta$\\Top-$K$ Orthogonal};
+\node[offbox, text width=3.15cm] (ripsloss) at (11.95, 3.20)
+    {\textbf{4. Exact-HVP Rips}\\$\nabla_\theta^2 f_\theta \cdot \nabla_{\hat{\Phi}}\mathcal{L}_{\mathrm{Rips}}$\\$\mu_1$ Edge $\perp$ + $\mu_2 \det G$};
+\node[membox, text width=2.45cm] (weights) at (15.65, 3.20)
+    {\textbf{Memoized ANN}\\Weights $\theta^* \in \mathbb{R}^{p}$\\($p = 241$, SiLU)};
+
+\draw[arr] (pool) -- (ntk);
+\draw[arr] (ntk) -- (lev);
+\draw[arr] (lev) -- (ripsloss);
+\draw[arr] (ripsloss) -- (weights);
+\draw[dasharr] (ripsloss.south) -- (11.95, 2.08) -- node[midway, below=1pt, font=\sffamily\scriptsize, text=blue!70!black]
+    {$R_{\max}=4$ Active Synthesis Rounds ($O(D M_a^2 + E_{\mathrm{ep}} p M)$)} (1.15, 2.08) -- (pool.south);
+
+% Online nodes (uniform 3-line height)
+\node[onbox, text width=2.55cm] (input) at (1.10, -0.65)
+    {\textbf{GPU Bitonic Sort}\\Arbitrary $(n, R)$\\Slice $m{=}25$ Core};
+\node[onbox, text width=2.85cm] (core) at (4.45, -0.65)
+    {\textbf{Full-$p{=}241$ NTK}\\Core Features $U_{\mathrm{core}}$\\$(f_{\theta^*}, \hat{\Phi}_{\mathrm{core}} \in \mathbb{R}^{241\times 25})$};
+\node[onbox, text width=3.15cm] (hodge) at (8.10, -0.65)
+    {\textbf{Universal $K_{25}^{(2)}$ Hodge}\\$L_1 = B_1^\top B_1 + B_2 B_2^\top$\\Isolate $\Omega_{\mathrm{harm}} \in \ker L_1$};
+\node[onbox, text width=3.15cm] (homo) at (11.90, -0.65)
+    {\textbf{Branchless Homotopy}\\$T{=}12$ Steps $\xi(\lambda_t)$\\Vectorized Dual Bisect};
+\node[onbox, text width=2.65cm] (rollout) at (15.65, -0.65)
+    {\textbf{$2^B$ + GPU 3-Body}\\64-Bit Reg.\ Mask\\Exact FP64 Slack};
+
+\draw[arr] (input) -- (core);
+\draw[arr] (core) -- (hodge);
+\draw[arr] (hodge) -- (homo);
+\draw[arr] (homo) -- (rollout);
+\draw[arr, line width=1.0pt, draw=orange!80!black] (weights.south) -- (15.65, 1.15) --
+    node[pos=0.45, above=0pt, font=\sffamily\scriptsize\bfseries, text=orange!75!black]
+    {Zero-Shot Scale, Precision \& Tech-Node Transfer ($n = 50 \to 995\text{k}$ cells, $R = 10^3 \to 10^7$, 130nm \& 7nm FinFET)} (4.45, 1.15) -- (core.north);
+\end{tikzpicture}%
+}
+\caption{End-to-end architecture of the centered spherical NTK Vietoris--Rips neural homotopy framework. \emph{Top (Offline):} Ridge-leverage active synthesis and exact second-order HVP simplicial backpropagation train compact weights $\theta^*$ in $1.19\text{~s}$ at fixed $(n_0,R_0)=(50,10^3)$. \emph{Bottom (Online):} Preallocated shared-memory GPU bitonic sort, full $p=241$ tangent construction, universal-$K_{25}^{(2)}$ ($300\times 300$) Hodge $L_1$ Chebyshev filtering, 12-step branchless homotopy, and 64-bit register three-body polish execute in $150.4$--$166.7~\mu\text{s}$ end-to-end latency (including host-to-device and device-to-host transfers).}
+\label{fig:flowchart}
+\end{figure*}
+
+\subsection{Summary of Contributions}
+
+Figure~\ref{fig:flowchart} illustrates the two-stage offline/online workflow. Specifically, this work makes four primary contributions:
+\begin{enumerate}
+    \item \textbf{Constructive Refutation of Weight-Space Rips Sufficiency (Section~\ref{sec:refutation}):} We prove constructively that stabilization of $\beta_k(\mathcal{R}_\varepsilon(\Theta_M))$ at $M = \poly(n)$ fails to guarantee worst-case accuracy due to margin-induced Cauchy collapse on well-separated instances, the Karp--Lipton circuit advice barrier~\cite{karp1980some}, and $S_H$ permutation gauge distortion.
+    \item \textbf{Exact Centered Spherical NTK Leverage Identity (Section~\ref{sec:rkhs}):} Lifting active ridge-leverage selection~\cite{mackay1992information,alaoui2015fast,ash2020deep} to the centered empirical NTK sphere $\mathbb{S}^{p-1}$~\cite{jacot2018neural} prevents bias-cone collapse ($\beta_1=0$) and yields an exact closed-form Schur parameter-displacement identity solved via Chebyshev semi-iteration~\cite{golub1961chebyshev}. The $S_H$-quotiented NTK map motivates polynomial $O(M)$ active training/selection (Theorem~\ref{thm:complexity}) by targeting item-level cycle representatives rather than exhaustive weight-space search.
+    \item \textbf{Exact-HVP Simplicial Training and Mixed-Precision GPU Solver (Section~\ref{sec:homotopy}):} We derive closed-form second-order HVP gradients for 1- and 2-simplex Rips losses, and unify CPU and GPU $p=241$ centered NTK representations with FP32 universal-$K_{25}^{(2)}$ Hodge matrix multiplications, FP64 shared-memory bitonic sorting, and 64-bit register three-body polish on GPU, maintaining $150.4$--$166.7~\mu\text{s}$ end-to-end latency across $R \in [10^3, 10^7]$ ($45{,}299\times$ faster than CPU HiGHS MILP).
+    \item \textbf{Controlled 1D/EDA Ablations (Section~\ref{sec:experiments}):} Across 11 variants (including budget-matched 16-start controls), 5 seeds, 7nm ASAP7/130nm sizing, and congested-only Sky130 placement ablations (including public OpenROAD RISC-V \texttt{ibex}), pure simplicial $k=2$ beats Dantzig+1-Swap; full Rips+Polish gives a small margin over MS16-D3B ($0.0027\%$ vs $0.0044\%$ mean, $1.63\times$). EDA outcomes are mixed/neutral on several public rows; we report these controls explicitly rather than claiming uniform signoff superiority.
+\end{enumerate}
+
+% ==============================================================================
+\section{Related Work}
+\label{sec:related}
+% ==============================================================================
+
+\subsection{Discrete Gate Sizing, Dual-\texorpdfstring{$V_{\mathrm{th}}$}{Vth}, and Detailed Placement}
+Discrete timing and power optimization in physical synthesis dates to TILOS~\cite{fishburn1985tilos}, which iteratively upsizes transistor widths using greedy delay-to-area sensitivity. Because simultaneous discrete swaps in reconvergent cones violate linearized additivity and discrete library step sizes leave residual budget slack, Hu et al.~\cite{hu2007sensitivity} combined stage-independent sensitivity filtering with metaheuristic local search. In physical placement, electrostatics-based global placers such as ePlace~\cite{lu2015eplace} and GPU-accelerated DREAMPlace~\cite{lin2020dreamplace} achieve near-optimal continuous wirelength, followed by multithreaded or GPU detailed placers such as ABCDPlace~\cite{lin2020abcdplace} (independent-set matching, global swap, and $K$-reorder) and OpenROAD's \texttt{opendp}~\cite{ajayi2019openroad}. Adjacent-row capacity bi-partitioning with heterogeneous multi-site cells ($3$--$24$ sites), however, reduces directly to strongly correlated 0/1 knapsack subproblems in which greedy and pairwise swaps leave congested windows trapped in local optima.
+
+\subsection{Machine Learning and Topology in Combinatorial Optimization}
+Data-driven algorithm configuration~\cite{gupta2017pac,balcan2017learning,balcan2021much} bounds expected performance over i.i.d.\ draws via pseudo-dimension, while neural combinatorial optimization~\cite{bengio2021machine} trains graph or sequence policies via reinforcement or supervised learning. Topological analyses of neural networks build filtration/Rips objects on weight graphs or activation point clouds: Rieck \emph{et al.} define weight-graph persistence (Neural Persistence)~\cite{rieck2019neural}, Guss \& Salakhutdinov relate network capacity to homology~\cite{guss2018characterizing}, and Naitzat \emph{et al.} study Betti-number changes of activation manifolds via Vietoris--Rips complexes~\cite{naitzat2020topology}; Gupta \emph{et al.}'s data-driven algorithm-configuration framework~\cite{gupta2017pac} motivates learned algorithm selectors but does not provide a weight-space Rips construction. In practice, 0-dimensional core-set selection~\cite{haussler1987epsilon,sener2018active} in input or gradient space ignores multi-item cycle frustration: in preliminary 0/1 Knapsack experiments ($1{,}000$--$4{,}000$ labels, 5 seeds), 0D farthest-point Rips sampling suffered higher optimality gaps under correlated distribution shift ($17.6\%$--$22.4\%$) than uniform random sampling ($11.6\%$--$14.6\%$). Differentiable topological regularizers such as Topological Autoencoders~\cite{moor2020topological} and persistent-homology penalties~\cite{chen2019topological} regularize latent representations in Euclidean coordinates, whereas active learning methods such as MacKay variance~\cite{mackay1992information}, kernel ridge leverage~\cite{alaoui2015fast}, and BADGE~\cite{ash2020deep} operate exclusively on 0-simplices. We differ by lifting 2-skeleton Vietoris--Rips regularization into the $S_H$-invariant centered spherical NTK space via exact second-order HVP backpropagation, and uses the $S_H$-quotiented NTK construction to keep active training polynomial in labeled items (Theorem~\ref{thm:complexity}); the discrete Hodge 1-Laplacian~\cite{edelsbrunner2010computational,lim2020hodge} is then deployed inside a fixed-shape GPU homotopy kernel for VLSI physical synthesis.
+
+% ==============================================================================
+\section{Problem Formulation, Worked Example, and Refutation of Naive Sufficiency}
+\label{sec:refutation}
+% ==============================================================================
+
+\subsection{Unified Formulation and Scale-Invariant \texorpdfstring{$\mathbb{S}^1$}{S1} Features}
+
+Let $\mathcal{I} = (p, w, C) \in \mathcal{X}_n$ denote an $n$-item 0/1 knapsack subproblem arising from either: (i) leakage-budgeted dual-$V_{\mathrm{th}}$ or gate sizing, where $z_i = 1$ swaps gate $i$ from RVT to SLVT (or upsizes drive strength) to recover incremental timing slack $p_i = \Delta s_i > 0$ at incremental power cost $w_i = \Delta P_i > 0$ under budget $C = P_{\mathrm{budget}}$; or (ii) two-row standard cell subwindow bi-partitioning, where $z_i = 1$ assigns cell $i$ of width $w_i$ sites to target row $A$ of capacity $C = C_{\mathrm{sites}}$ to save wirelength $p_i = \Delta\mathrm{HPWL}_i > 0$:
+\begin{equation}
+    \label{eq:knapsack_primal}
+    \max_{z \in \{0,1\}^n} \sum_{i=1}^n p_i z_i
+    \quad \text{subject to} \quad
+    \sum_{i=1}^n w_i z_i \le C.
+\end{equation}
+Sorting items by non-increasing efficiency $\rho_1 \ge \rho_2 \ge \dots \ge \rho_n$ ($\rho_i = p_i / w_i$) defines the Dantzig break item $b = \min\{r : \sum_{k=1}^r w_k > C\}$ with critical ratio $\rho^* = \rho_b$. Each item $i$ is mapped to an $8$-dimensional dimensionless feature vector $u_i = F_i(\mathcal{I}) \in \mathbb{R}^8$:
+\begin{align}
+    \label{eq:item_features}
+    u_i &= \Big[\tfrac{\rho_i - \rho^*}{|\rho^*| + \epsilon_0},\; \tfrac{w_i}{C},\; \tfrac{w_i - \bar{w}}{\sigma_w + \epsilon_0},\; \tfrac{\mathrm{rank}(i) - b}{n/2},\; \tfrac{p_i - \rho^* w_i}{\bar{p} + \epsilon_0}, \nonumber\\
+    &\qquad \sin\!\big(2\pi \tfrac{w_i}{\bar{w}}\big),\; \cos\!\big(2\pi \tfrac{w_i}{\bar{w}}\big),\; \tanh\!\big(\tfrac{0.5C - w_i}{\sigma_w + \epsilon_0}\big)\Big]^\top,
+\end{align}
+where $\epsilon_0 = 10^{-8}$ prevents division by zero on degenerate inputs and the $\mathbb{S}^1$ modular coordinates $(\sin, \cos)$ preserve periodic weight-packing phase relationships across arbitrary bit-lengths $\log_2 R$. A shared two-layer SiLU network $f_\theta(u) = W_2 \sigma(W_1 u + b_1) + b_2$ ($W_1 \in \mathbb{R}^{24\times 8}, p = 241$) scores items in parallel.
+
+\subsection{Worked VLSI Example: Frustrated Tie-Breaking via \texorpdfstring{$H_1$}{H1}}
+
+Consider $n = 5$ critical 7nm FinFET RVT gates competing for a $C = 12\text{~pW}$ subthreshold leakage budget when swapped to SLVT:
+\[
+\resizebox{0.94\columnwidth}{!}{$
+\begin{array}{c|ccccc}
+\text{Gate } i & g_1 & g_2 & g_3 & g_4 & g_5 \\ \hline
+\text{Slack gain } p_i\text{ (ps)} & 9.1 & 4.9 & 4.9 & 4.9 & 3.6 \\
+\text{Leakage cost } w_i\text{ (pW)} & 7 & 4 & 4 & 4 & 4 \\
+\text{Efficiency } \rho_i\text{ (ps/pW)} & 1.300 & 1.225 & 1.225 & 1.225 & 0.900
+\end{array}$}
+\]
+
+Ordering gates by $\rho_i$ yields $(g_1, g_2, g_3, g_4, g_5)$ with break item $b = 3$. Greedy selection packs $\{g_1, g_2\}$ ($w = 7 + 4 = 11 \le 12\text{~pW}$, leaving $1\text{~pW}$ unused) for a slack gain of $9.1 + 4.9 = 14.0\text{~ps}$. Every single-item exchange (\texttt{Dantzig + 1-Swap}) either replaces $g_1$ ($7\text{~pW}$) with one $4\text{~pW}$ gate ($9.8\text{~ps} < 14.0\text{~ps}$) or swaps $g_2 \leftrightarrow g_3$ ($14.0\text{~ps}$), trapping both greedy and pairwise search at $14.0\text{~ps}$ ($4.76\%$ suboptimal). By contrast, selecting the three-gate combination $\{g_2, g_3, g_4\}$ utilizes the full $4 + 4 + 4 = 12\text{~pW}$ budget and achieves \textbf{$14.7\text{~ps}$} via a three-body (\texttt{1-out / 2-in}) transition.
+
+Geometrically, inside $\mathcal{R}_\varepsilon(\hat{\Phi}_{\mathrm{core}})$, the three symmetric $4\text{~pW}$ gates $\{g_2, g_3, g_4\}$ form a filled 2-simplex $\tau_{234} \in \mathcal{T}_\varepsilon$ whose internal curl lies in $\mathrm{im}(B_2)$ and is annihilated by $L_1 = B_1^\top B_1 + B_2 B_2^\top$. Conversely, the asymmetric capacity clash between the $7\text{~pW}$ blocker $g_1$ and pairs drawn from $\{g_2, g_3, g_4\}$ induces a non-bounding harmonic 1-cochain $\omega_{\mathrm{harm}} \in \ker(L_1)$. Its divergence repulsion $-\beta_H d_{\mathrm{harm}}$ suppresses $\xi_1(\lambda)$ during homotopy continuation while concentrating the bifurcation score $\chi_1$ on $g_1$, recovering the optimal subset $\{g_2, g_3, g_4\}$.
+
+\begin{definition}[2-Skeleton Vietoris--Rips Complex and Hodge 1-Laplacian]
+Given $V = \{v_1, \dots, v_M\} \subset \mathcal{H}$ and radius $\varepsilon > 0$, the 2-skeleton Vietoris--Rips complex $\mathcal{R}_\varepsilon(V) = (V, \mathcal{E}_\varepsilon, \mathcal{T}_\varepsilon)$ comprises edges $\mathcal{E}_\varepsilon = \{(i,j) : 1 \le i < j \le M,\; \|v_i - v_j\|_{\mathcal{H}} \le \varepsilon\}$ and triangles $\mathcal{T}_\varepsilon = \{(i,j,k) : (i,j),(i,k),(j,k) \in \mathcal{E}_\varepsilon\}$. With oriented boundary operators $B_1 \in \{-1,0,1\}^{M \times |\mathcal{E}_\varepsilon|}$ and $B_2 \in \{-1,0,1\}^{|\mathcal{E}_\varepsilon| \times |\mathcal{T}_\varepsilon|}$ ($B_1 B_2 = 0$), the discrete Hodge 1-Laplacian~\cite{edelsbrunner2010computational,lim2020hodge} is
+\begin{equation}
+    \label{eq:hodge_laplacian}
+    L_1 = B_1^\top B_1 + B_2 B_2^\top,
+\end{equation}
+where $\ker(L_1) \cong H_1(\mathcal{R}_\varepsilon; \mathbb{R})$ has rank $\beta_1(\varepsilon) = |\mathcal{E}_\varepsilon| - M + \beta_0(\varepsilon) - \rank(B_2 B_2^\top)$ and persistence $\mathrm{Pers}_1(V) = \sum_{\ell=1}^{L-1} \beta_1(\varepsilon_\ell)(\varepsilon_{\ell+1} - \varepsilon_\ell)$.
+\end{definition}
+
+\subsection{Constructive Refutation of Weight-Space Rips Sufficiency}
+
+\begin{theorem}[Insufficiency of Euclidean Weight-Space Rips Stabilization]
+\label{thm:refutation}
+Let $\mathcal{R}_\varepsilon(\Theta_M)$ be the Euclidean Vietoris--Rips complex on unregularized SGD iterates ($\lambda_{\mathrm{wd}} = 0$) $\Theta_M = \{\theta_1, \dots, \theta_M\} \subset \mathbb{R}^p$ ($p = \poly(n)$). Stabilization of $\beta_k(\mathcal{R}_\varepsilon(\Theta_M))$ ($k \in \{0,1,2\}$) at $M = \poly(n)$ does not imply vanishing worst-case optimality gap on $\mathcal{X}_n$:
+\begin{enumerate}
+    \item \textbf{Margin-Induced Cauchy Collapse:} There exist instance distributions $\mathcal{D}_n$ on $\mathcal{X}_n$ along which unregularized SGD iterates $\Theta_M$ remain strictly inside an $\varepsilon/2$-ball $B(\theta_0, \varepsilon/2)$---forcing $\mathcal{R}_\varepsilon(\Theta_M)$ to be a contractible clique ($\beta_0=1, \beta_1=\beta_2=0$) for all $M \ge 1$---while the worst-case optimality gap on $\mathcal{X}_n$ exceeds $1/3$.
+    \item \textbf{Karp--Lipton Circuit Advice Barrier:} Even under \emph{unbounded} offline training time, if a polynomial-size network family $\{\theta_n^* \in \mathbb{R}^{\poly(n)}\}_{n \ge 1}$ paired with a $\poly(n)$-time deterministic decoder solved every $\mathcal{I} \in \mathcal{X}_n$ \emph{exactly}, encoding $\theta_n^*$ as non-uniform advice would place $\mathrm{NP} \subseteq \mathrm{P/poly}$ and collapse the Polynomial Hierarchy to $\Sigma_2^p$~\cite{karp1980some}.
+    \item \textbf{Non-Canonical $S_H$ Gauge Distortion:} For any hidden-unit permutation $P \in S_H$, the orthogonal map $\mathcal{G}_P(W_1, b_1, W_2, b_2) = (P W_1, P b_1, W_2 P^\top, b_2)$ satisfies $f_{\mathcal{G}_P(\theta)} \equiv f_\theta$ and $\|\mathcal{G}_P(\theta)\|_2 = \|\theta\|_2$ while shifting parameter coordinates by $\|\mathcal{G}_P(\theta) - \theta\|_2 > \varepsilon$ whenever hidden rows are $\varepsilon$-separated, inducing spurious $\beta_0, \beta_1$ discrepancies across functionally identical models.
+\end{enumerate}
+\end{theorem}
+
+\begin{proof}
+For (1), use the exact SiLU identity $\sigma(z)-\sigma(-z)=z$ and fix a bounded two-unit realization with rows $e_1^\top,-e_1^\top,e_2^\top,-e_2^\top$ in $W_1$, $b_1=0$, $W_2=s[1,-1,\delta,-\delta,0,\ldots]$, $b_2=0$ ($0<\delta<1$, $s>0$), so $f_{\theta_0(s)}(u)=s(u_1+\delta u_2)$. On a compact support $\mathcal{U}$ ($\|u\|_2\le U$) and a fixed ball $B(\theta_0(s),r_0)$, parameter-gradient Lipschitz constants decompose as $\|\nabla_\theta f_\theta(u)\|_2 \le s\bar L_1+\bar L_2=:\bar L_u(s)$ for architecture constants $\bar L_1,\bar L_2$ independent of $s$. Let $\mathcal{D}_n$ be supported on separated instances ($w_i\le C$, $|u_{i,2}|\le 1$) where optimal items satisfy $u_{i,1}\ge 1$ and suboptimal $u_{i,1}\le -1$, hence signed margin $y_i f_{\theta_0(s)}(u_i)\ge s(1-\delta)=:m_s$. Fix $\varepsilon\le (1-\delta)/(2\bar L_1)$ and $s\ge 2\bar L_2/\bar L_1$ so that for every $\theta\in B(\theta_0(s),\varepsilon/2)$ the uniform margin lower bound holds: $y_i f_\theta(u_i)\ge m_s-\bar L_u(s)\varepsilon/2\ge s(1-\delta)/2>0$. One unregularized BCE step at any such $\theta_t$ has $\|\theta_{t+1}-\theta_t\|_2\le \eta_{\mathrm{lr}}e^{-s(1-\delta)/2}\bar L_u(s) < \varepsilon/(2M_{\max})$ for all sufficiently large $s$ (exponential dominates polynomial), so by induction $\Theta_M\subset B(\theta_0(s),\varepsilon/2)$ and $\mathcal{R}_\varepsilon(\Theta_M)$ is a contractible clique for $M\le M_{\max}$. For the subset-sum counterexample $\mathcal{I}^*\in\mathcal{X}_n$ ($K\ge3,C=2K$, $p_1=w_1=K+1$, $p_2=w_2=p_3=w_3=K$, $p_j=w_j=2K+1$ for $j>3$), we have $u_{1,1}=u_{2,1}=u_{3,1}=0$ and $u_{1,2}-u_{3,2}=1/(2K)$, so $f_{\theta_0(s)}(u_1)-f_{\theta_0(s)}(u_3)=s\delta/(2K)$. Since $|f_\theta(u)-f_{\theta_0(s)}(u)|\le \bar L_u(s)\varepsilon/2$ uniformly in $B(\theta_0(s),\varepsilon/2)$, the wrong tie is preserved whenever $\delta/(2K)>\varepsilon(\bar L_1+\bar L_2/s)$; choosing $\varepsilon$ small and $s$ large satisfies both this tie condition and the uniform-margin condition. Thus every $\theta\in B(\theta_0(s),\varepsilon/2)$ packs $\{1\}$ ($\hat z=K+1$) instead of $\{2,3\}$ ($z^*=2K$), giving gap $(2K-K-1)/(2K)\ge 1/3$. Claims (2)--(3) follow from Subset-Sum $\le_p$ Knapsack~\cite{karp1980some} and componentwise equivariance $P^\top\sigma(Pz)=\sigma(z)$ with $\|\mathcal{G}_P(\theta)-\theta\|_2^2\ge 2\|w_{1,r}-w_{1,\pi(r)}\|_2^2>\varepsilon^2$.
+\end{proof}
+
+\begin{figure}[t]
+\centering
+\resizebox{\columnwidth}{!}{%
+\begin{tikzpicture}[font=\sffamily\scriptsize, >=Latex]
+% Panel (a): Naive 0D Cone Collapse
+\begin{scope}[shift={(0,0)}]
+    \draw[rounded corners=3pt, draw=black!50, fill=gray!5] (-2.15,-1.75) rectangle (2.15,1.95);
+    \node[font=\sffamily\bfseries\scriptsize] at (0, 1.70) {(a) Uncentered 0D Rips ($\beta_1{=}0$)};
+    \fill[blue!10] (-0.25,-1.10) -- (-1.45,1.05) -- (1.45,1.05) -- cycle;
+    \draw[dashed, blue!60!black] (-0.25,-1.10) -- (-1.45,1.05);
+    \draw[dashed, blue!60!black] (-0.25,-1.10) -- (1.45,1.05);
+    \node[font=\sffamily\tiny, text=blue!70!black] at (0, -1.42) {Bias cone ($\partial_{b_2} f_\theta \equiv 1$)};
+    \foreach \x/\y/\n in {-0.60/0.45/a, 0.00/0.78/b, 0.52/0.42/c, -0.20/0.15/d, 0.32/0.05/e} {
+        \coordinate (\n) at (\x,\y);
+    }
+    \fill[blue!22] (a)--(b)--(c)--(e)--(d)--cycle;
+    \foreach \u/\v in {a/b,b/c,c/e,e/d,d/a,a/d,b/d,b/e,a/c} {
+        \draw[blue!55!black, line width=0.45pt] (\u)--(\v);
+    }
+    \foreach \n in {a,b,c,d,e} {
+        \fill[blue!75!black] (\n) circle (1.9pt);
+    }
+    \draw[->, thick, red!75!black] (0.55,-0.55) -- (1.75,-0.55) node[above left, font=\sffamily\tiny] {Ties missed};
+    \fill[red!75!black] (1.65,-0.88) circle (1.9pt);
+    \fill[red!75!black] (1.30,-0.98) circle (1.9pt);
+\end{scope}
+
+% Panel (b): Centered Spherical Dual-RKHS 2-Skeleton
+\begin{scope}[shift={(4.65,0)}]
+    \draw[rounded corners=3pt, draw=black!50, fill=gray!5] (-2.15,-1.75) rectangle (2.15,1.95);
+    \node[font=\sffamily\bfseries\scriptsize] at (0, 1.70) {(b) Centered NTK Rips ($k{=}2$)};
+    \draw[dashed, black!45] (0, 0.02) circle (1.28cm);
+    \node[font=\sffamily\tiny, text=black!70] at (1.55, 1.15) {$\mathbb{S}^{p-1}$};
+
+    \coordinate (t1) at (-1.18, 0.45);
+    \coordinate (t2) at (-0.62, 0.98);
+    \coordinate (t3) at (-0.50, 0.22);
+    \fill[green!30!white, opacity=0.85] (t1)--(t2)--(t3)--cycle;
+    \draw[green!45!black, line width=0.65pt] (t1)--(t2)--(t3)--cycle;
+    \node[font=\sffamily\tiny, text=green!40!black] at (-1.12, 1.22) {$\tau_{234}{\in}\mathcal{T}_\varepsilon$};
+
+    \coordinate (h1) at (0.22, 0.85);
+    \coordinate (h2) at (1.12, 0.35);
+    \coordinate (h3) at (0.78, -0.62);
+    \coordinate (h4) at (-0.15, -0.42);
+    \draw[orange!85!black, line width=1.1pt] (h1)--(h2)--(h3)--(h4)--cycle;
+    \draw[->, orange!85!black, line width=0.7pt] (0.50, 0.04) arc (0:300:0.22cm);
+    \node[font=\sffamily\tiny\bfseries, text=orange!80!black] at (0.52, 0.28) {$H_1$};
+
+    \draw[red!75!black, densely dotted, line width=0.9pt] (t3) -- (h4);
+    \node[font=\sffamily\tiny, text=red!75!black] at (-0.65, -0.48) {$\mu_1 \perp$};
+
+    \foreach \p in {t1,t2,t3} { \fill[blue!75!black] (\p) circle (2.0pt); }
+    \foreach \p in {h1,h3}    { \fill[blue!75!black] (\p) circle (2.0pt); }
+    \foreach \p in {h2,h4}    { \fill[red!75!black] (\p) circle (2.0pt); }
+    \node[font=\sffamily\tiny] at (0, -1.46) {Blue: $y{=}{+}1$, Red: $y{=}{-}1$, $\omega_{\mathrm{harm}}{\in}\ker(L_1)$};
+\end{scope}
+\end{tikzpicture}%
+}
+\caption{Geometric comparison: (a) Uncentered tangents share $\partial_{b_2} f_\theta \equiv 1$, collapsing $\mathcal{R}_\varepsilon$ into a contractible cone ($\beta_0=1,\beta_1=0$). (b) Centered spherical NTK $\mathcal{R}_\varepsilon(\hat{\Phi}_\theta)$ orthogonalizes opposing-label edges ($\mu_1$), cancels transitive 2-simplices $\tau_{234} \in \mathcal{T}_\varepsilon$ via $B_2 B_2^\top$, and isolates frustrated $H_1$ capacity-clash cycles.}
+\label{fig:rips_geometry}
+\end{figure}
+
+% ==============================================================================
+\section{Centered Spherical NTK Ridge Leverage and Chebyshev Semi-Iteration}
+\label{sec:rkhs}
+% ==============================================================================
+
+\subsection{Centered Spherical NTK Map and Exact Ridge-Leverage Identity}
+
+Classical active learning selects informative samples via predictive variance, kernel ridge leverage scores~\cite{mackay1992information,alaoui2015fast}, or gradient embeddings~\cite{ash2020deep}. However, raw empirical NTK vectors $\nabla_\theta f_\theta(u_i)$ share a deterministic output-bias coordinate ($\partial_{b_2} f_\theta \equiv 1$), confining uncentered normalized tangents to a contractible polar cap where $\mathcal{R}_\varepsilon$ collapses to $\beta_1 = 0$ (Fig.~\ref{fig:rips_geometry}(a)). To eliminate both $S_H$ permutation gauge distortion and constant-bias cone collapse \emph{prior} to simplicial filtration, we define the mean-centered, regularized spherical NTK map $\hat{\phi}_\theta : \mathbb{R}^d \to \mathbb{B}^p \subset \mathbb{R}^p$:
+\begin{equation}
+    \label{eq:tangent_map}
+    \tilde{\phi}_\theta(u_i) = \nabla_\theta f_\theta(u_i) - \bar{\phi}_\theta,
+    \qquad
+    \hat{\phi}_\theta(u_i) = \frac{\tilde{\phi}_\theta(u_i)}{\sqrt{\|\tilde{\phi}_\theta(u_i)\|_2^2 + \eta}},
+\end{equation}
+where $\bar{\phi}_\theta = \frac{1}{M_a}\sum_{j=1}^{M_a} \nabla_\theta f_\theta(u_j)$ is the anchor-batch tangent mean and $\eta = 10^{-12} > 0$ ensures differentiability at $\tilde{\phi}_\theta = 0$ while placing non-degenerate tangents onto the unit sphere $\mathbb{S}^{p-1}$ up to $O(\eta)$ ($\|\hat{\phi}_\theta(u_i)\|_2 \le 1$, where throughout $I$ denotes the identity matrix). Because $\mathcal{G}_P$ acts orthogonally on $\mathbb{R}^p$, the dual RKHS Gram matrix $K_\theta = \hat{\Phi}_\theta^\top \hat{\Phi}_\theta \in \mathbb{R}^{M_a \times M_a}$ over anchor features $\hat{\Phi}_\theta = [\hat{\phi}_\theta(u_1), \dots, \hat{\phi}_\theta(u_{M_a})]$ and the induced complex $\mathcal{R}_\varepsilon(\hat{\Phi}_\theta)$ are strictly $S_H$-invariant.
+
+\begin{proposition}[Exact Centered Spherical NTK Ridge-Leverage Update]
+\label{thm:ntk_leverage}
+Let $\Delta \theta(S) = \hat{\Phi}_\theta (K_\theta + \tau I)^{-1} y$ denote the linearized NTK ridge update at iterate $\theta$ ($\tau > 0$). Appending a candidate item $u_{\mathrm{new}}$ with kernel vector $k_\theta = \hat{\Phi}_\theta^\top \hat{\phi}_\theta(u_{\mathrm{new}})$ and $q_\theta = (K_\theta + \tau I)^{-1} k_\theta$ induces the exact parameter displacement
+\begin{multline}
+    \label{eq:ntk_displacement}
+    \big\|\Delta \theta(S \cup \{u_{\mathrm{new}}\}) - \Delta \theta(S)\big\|_2^2 \\
+    = \frac{\big(y_{\mathrm{new}} - k_\theta^\top (K_\theta + \tau I)^{-1} y\big)^2}{\big(d_\perp^2(u_{\mathrm{new}}) + \tau\big)^2}\Big(d_\perp^2(u_{\mathrm{new}}) - \tau \|q_\theta\|_2^2\Big),
+\end{multline}
+where the regularized spherical ridge-leverage score~\cite{mackay1992information,alaoui2015fast}
+\begin{equation}
+    \label{eq:schur_leverage}
+    d_\perp^2(u_{\mathrm{new}}) = \|\hat{\phi}_\theta(u_{\mathrm{new}})\|_2^2 - k_\theta^\top (K_\theta + \tau I)^{-1} k_\theta \in [0, 1]
+\end{equation}
+equals $\|\hat{\phi}_\theta(u_{\mathrm{new}}) - \hat{\Phi}_\theta q_\theta\|_2^2 + \tau \|q_\theta\|_2^2 \le \|\hat{\phi}_\theta(u_{\mathrm{new}})\|_2^2 \le 1$ on $\mathbb{B}^p$.
+\end{proposition}
+
+\begin{proof}
+Block Schur-complement inversion of $\bigl(\begin{smallmatrix} K_\theta + \tau I & k_\theta \\ k_\theta^\top & \|\hat{\phi}_{\mathrm{new}}\|_2^2 + \tau \end{smallmatrix}\bigr)$ with Schur scalar $s = d_\perp^2(u_{\mathrm{new}}) + \tau$ yields $\Delta \theta(S \cup \{u_{\mathrm{new}}\}) - \Delta \theta(S) = s^{-1}(y_{\mathrm{new}} - k_\theta^\top (K_\theta + \tau I)^{-1} y)(\hat{\phi}_{\mathrm{new}} - \hat{\Phi}_\theta q_\theta)$. Expanding $\|\hat{\phi}_{\mathrm{new}} - \hat{\Phi}_\theta q_\theta\|_2^2 = \|\hat{\phi}_{\mathrm{new}}\|_2^2 - 2 k_\theta^\top q_\theta + q_\theta^\top (K_\theta + \tau I - \tau I) q_\theta = d_\perp^2(u_{\mathrm{new}}) - \tau \|q_\theta\|_2^2$ establishes Eq.~\eqref{eq:ntk_displacement} identically for all $\tau > 0$.
+\end{proof}
+
+For a candidate $n_0$-item prototype instance $\mathcal{I}^{(j)}$, we aggregate item leverage into the instance acquisition score
+\begin{equation}
+    \label{eq:instance_leverage}
+    \bar{d}_\perp^2(\mathcal{I}^{(j)}) = \frac{1}{n_0}\sum_{i=1}^{n_0} d_\perp^2\!\big(F_i(\mathcal{I}^{(j)})\big),
+\end{equation}
+selecting the top-$K$ instances per round across gate-sizing, placement, subset-sum, and strongly correlated generators without requiring ground-truth labels prior to selection.
+
+\subsection{Weight-Space Quotient Motivation}
+
+Prior work models ANN weights/activations with filtration or Vietoris--Rips objects~\cite{rieck2019neural,guss2018characterizing,naitzat2020topology}; our construction uses this viewpoint only at the level of fixed-parameter item tangent clouds $\hat\Phi_\theta(\mathcal{U})\subset\mathbb{B}^p$. The $S_H$ action $\mathcal{G}_P$ (Theorem~\ref{thm:refutation}(3)) is quotiented out by centering and normalization before building $\mathcal{R}_\varepsilon(\hat\Phi_\theta)$, so the Hodge cycle rank $q=\beta_1=\mathrm{rank}\ker(L_1)$ is computed on item-level capacity-clash cycles, not on a parameter-space cloud. We do not claim a general fibre-bundle cohomology reduction over $\Theta$; the polynomial $O(M)$ selection/training cost is given directly by Theorem~\ref{thm:complexity}.
+
+\subsection{Power-Calibrated Chebyshev Polynomial Semi-Iteration}
+
+Both Eq.~\eqref{eq:schur_leverage} ($B = K_{\mathrm{cand}} \in \mathbb{R}^{M_a \times n_0}$) and harmonic projection onto $\ker(L_1)$ ($B = \Omega \in \mathbb{R}^{300 \times B_{\mathrm{gpu}}}$) solve shifted symmetric positive-definite linear systems $A \alpha = B$ ($\mu_{\min} \in \{\tau, \tau_H\}$) with batched matrix right-hand sides. Rather than loose Gershgorin bounds or sequential Cholesky triangular solves, we apply Golub--Varga Chebyshev semi-iteration~\cite{golub1961chebyshev}: we bound $\mu_{\max}$ via 8-step power iteration on $K_\theta + \tau I$ and via Eckmann's exact simplicial Hodge bound $\lambda_{\max}(L_1) \le m$ ($\mu_{\max} = m + \tau_H = 25.25$) on any subcomplex of the universal 2-complex $K_m^{(2)}$~\cite{eckmann1944harmonische,lim2020hodge}, evaluating the degree-$D$ Clenshaw recurrence
+\begin{equation}
+    \label{eq:chebyshev_filter}
+    \tilde{A} = \frac{2A - (\mu_{\max} + \mu_{\min})I}{\mu_{\max} - \mu_{\min}},
+    \qquad
+    A^{-1} B \approx \sum_{k=0}^{D} c_k T_k(\tilde{A}) B,
+\end{equation}
+with $N_q$-point ($N_q = 64 > D$) Chebyshev--Gauss quadrature coefficients $c_k = \frac{2 - \delta_{k0}}{N_q}\sum_{q=0}^{N_q-1} \big(\frac{\mu_{\max}-\mu_{\min}}{2}\cos\theta_q + \frac{\mu_{\max}+\mu_{\min}}{2}\big)^{-1}\cos(k\theta_q)$ ($\theta_q = \frac{\pi(q + 1/2)}{N_q}$). For spectral condition number $\kappa = \mu_{\max}/\mu_{\min}$, exact Chebyshev series truncation decays geometrically as $\frac{2}{\mu_{\min}}\big(\frac{\sqrt{\kappa}-1}{\sqrt{\kappa}+1}\big)^{D+1}\|B\|_2$ up to quadrature aliasing $O((\frac{\sqrt{\kappa}-1}{\sqrt{\kappa}+1})^{2 N_q - D})$; empirically, relative residual $\|A\hat{\alpha} - B\|_F / \|B\|_F$ is $<2.5\times 10^{-4}$ at $D=40$ on CPU NTK solves and $6.55\times 10^{-3}$ in FP32 at $D=32, \tau_H = 0.25$ ($\kappa \le 101$) on GPU $K_{25}^{(2)}$ Hodge solves.
+
+% ==============================================================================
+\section{Exact-HVP Simplicial Training and Mixed-Precision Universal-\texorpdfstring{$K_{25}^{(2)}$}{K25(2)} GPU Solver}
+\label{sec:homotopy}
+% ==============================================================================
+
+\subsection{Exact Second-Order HVP Simplicial Backpropagation}
+
+To carve an orthogonal decision boundary across frustrated efficiency ties while preventing 2-simplex collinear collapse, each epoch samples a boundary-sorted subcomplex $U_{\mathrm{sub}} = [u_1, \dots, u_{m_{\mathrm{sub}}}]$ ($m_{\mathrm{sub}} \le 96$, ordered by $|u_{i,4}|$) and minimizes:
+\begin{align}
+    \label{eq:rips_loss}
+    \mathcal{L}(\theta) &= \mathcal{L}_{\mathrm{BCE}}(\theta)
+    + \frac{\mu_1}{2Z_\varepsilon^-}\!\!\sum_{(\alpha,\beta)\in\mathcal{E}_\varepsilon^-}\!\!\max(0,\langle \hat{\phi}_\alpha,\hat{\phi}_\beta\rangle)^2 \omega_\varepsilon(\alpha,\beta)^2 \nonumber\\
+    &\quad + \frac{\mu_2}{|\mathcal{T}_\varepsilon^\pm|}\!\!\sum_{(\alpha,\beta,\gamma)\in\mathcal{T}_\varepsilon^\pm}\!\!\max(0,\gamma_G-\det G_{\alpha\beta\gamma})^2, \\
+    \omega_\varepsilon(\alpha,\beta) &:= \max\!\big(0,\,\varepsilon^2-\|\hat{\phi}_\alpha-\hat{\phi}_\beta\|_2^2\big), \nonumber
+\end{align}
+where $\hat{\phi}_\alpha = \hat{\phi}_\theta(u_\alpha)$, $G_{\alpha\beta\gamma}$ is the $3\times 3$ Gram matrix, $\mathcal{E}_\varepsilon^- = \{(\alpha,\beta)\in\mathcal{E}_\varepsilon:y_\alpha y_\beta<0\}$, $\mathcal{T}_\varepsilon^\pm$ denotes mixed-label 2-simplices, $\gamma_G=0.25$, and $Z_\varepsilon^-=\max(1,|\mathcal{E}_\varepsilon^-|)$. The squared cutoff $\omega_\varepsilon^2$ makes each edge factor vanish to first order at $\|\hat{\phi}_\alpha-\hat{\phi}_\beta\|_2=\varepsilon$; the active-set counts $Z_\varepsilon^-,|\mathcal{T}_\varepsilon^\pm|$ and indicator sets are treated as fixed during backpropagation (piecewise-smooth implementation approximation at filtration crossings, not a globally $C^1$ theorem claim). On $\mathbb{S}^{p-1}$, $\omega_\varepsilon(\alpha,\beta)=\max(0,\varepsilon^2-2+2\langle\hat\phi_\alpha,\hat\phi_\beta\rangle)$ damps the repulsive term near antipodal separation. With these fixed-active-set indicators, exact differentiation of $\mathcal{L}_{\mathrm{Rips}}(\theta)=\mathcal{L}(\theta)-\mathcal{L}_{\mathrm{BCE}}(\theta)$ through $\phi_j(\theta)=\nabla_\theta f_\theta(u_j)$ uses a second-order HVP. Pulling $g_j=\nabla_{\hat{\phi}_j}\mathcal{L}_{\mathrm{Rips}}$ back through spherical projection and mean centering yields $\tilde{g}_j=r_j^{-1}(I-\hat{\phi}_j\hat{\phi}_j^\top)g_j$ ($r_j=\sqrt{\|\tilde{\phi}_j\|_2^2+\eta}$) and $v_j=\tilde{g}_j-\frac{1}{m_{\mathrm{sub}}}\sum_{\ell}\tilde{g}_\ell$. Partitioning $v_j=(\mathrm{vec}(V_{j,W_1}),v_{j,b_1},v_{j,W_2},0)$ with $V_{j,W_1}\in\mathbb{R}^{H\times d}$, $z_j=W_1u_j+b_1$, $q_j=V_{j,W_1}u_j+v_{j,b_1}$ gives closed-form HVP gradients in $O(p m_{\mathrm{sub}})$ ($\Delta=(\delta_{rj})\in\mathbb{R}^{H\times m_{\mathrm{sub}}}$, $\sigma''(z)=s(1-s)(2+z(1-2s))$, $s=(1+e^{-z})^{-1}$):
+\begin{align}
+    \label{eq:exact_hvp}
+    \nabla_{W_{2,1r}} \mathcal{L}_{\mathrm{Rips}} &= \sum_{j=1}^{m_{\mathrm{sub}}} \sigma'(z_{rj}) q_{rj}, \nonumber\\
+    \delta_{rj} &= W_{2,1r} \sigma''(z_{rj}) q_{rj} + v_{j,W_{2,r}} \sigma'(z_{rj}), \nonumber\\
+    \nabla_{W_1}\mathcal{L}_{\mathrm{Rips}} &= \Delta U_{\mathrm{sub}}^\top, \qquad
+    \nabla_{b_1}\mathcal{L}_{\mathrm{Rips}} = \Delta \mathbf{1},
+\end{align}
+verified against central finite differences to relative error $7.67\times 10^{-7}$ on $W_1$ and $1.09\times 10^{-7}$ on $W_2$.
+
+\begin{figure*}[t]
+\centering
+\begin{tabular}{@{}ccc@{}}
+\begin{tikzpicture}
+\begin{axis}[
+    width=0.32\textwidth, height=4.15cm,
+    title={\footnotesize\textbf{(a) Learnability vs.\ Labeled Items $M$}},
+    xlabel={\scriptsize Labeled Training Items $M$ ($n_0=50$)},
+    ylabel={\scriptsize Pure Simplicial Mean Gap (\%)},
+    xmin=280, xmax=1120, ymin=0, ymax=3.35,
+    xtick={300,500,700,900,1100},
+    tick label style={font=\scriptsize},
+    grid=both, grid style={gray!22},
+    legend style={font=\tiny, at={(0.98,0.97)}, anchor=north east, draw=black!30, fill=white, fill opacity=0.9, inner sep=1.5pt}
+]
+\addplot[color=red!75!black, mark=triangle*, thick, mark size=1.8pt] coordinates {(300,2.047) (500,3.163) (700,1.914) (900,1.834) (1100,2.336)};
+\addlegendentry{0D Core-Set}
+\addplot[color=gray!70!black, mark=square*, thick, dashed, mark size=1.6pt] coordinates {(300,0.356) (500,0.360) (700,0.341) (900,0.311) (1100,0.320)};
+\addlegendentry{Rand-Train ($k{=}0$)}
+\addplot[color=blue!75!black, mark=o, thick, mark size=1.7pt] coordinates {(300,0.354) (500,0.367) (700,0.299) (900,0.284) (1100,0.284)};
+\addlegendentry{Rips ($k{=}0$)}
+\addplot[color=green!45!black, mark=*, very thick, mark size=1.8pt] coordinates {(300,0.143) (500,0.203) (700,0.168) (900,0.159) (1100,0.157)};
+\addlegendentry{Rips-Hodge ($k{=}2$)}
+\end{axis}
+\end{tikzpicture}
+&
+\begin{tikzpicture}
+\begin{axis}[
+    width=0.32\textwidth, height=4.15cm,
+    title={\footnotesize\textbf{(b) Linear $O(M)$ Training Scaling}},
+    xlabel={\scriptsize Prototype Size $n_{\mathrm{train}}$ ($M = 22 n_{\mathrm{train}}$)},
+    ylabel={\scriptsize Total Training Time (s)},
+    xmin=15, xmax=210, ymin=0, ymax=4.8,
+    xtick={25,50,100,150,200},
+    tick label style={font=\scriptsize},
+    grid=both, grid style={gray!22},
+    legend style={font=\tiny, at={(0.04,0.96)}, anchor=north west, draw=black!30, fill=white, inner sep=1.5pt}
+]
+\addplot[color=blue!75!black, mark=*, very thick, mark size=2.0pt] coordinates {(25,0.933) (50,1.004) (100,1.558) (150,2.610) (200,4.264)};
+\addlegendentry{Measured Exact-HVP}
+\addplot[color=orange!85!black, dashed, thick] coordinates {(25,0.68) (50,1.12) (100,2.00) (150,2.88) (200,3.76)};
+\addlegendentry{Linear $O(M)$ Trend}
+\end{axis}
+\end{tikzpicture}
+&
+\begin{tikzpicture}
+\begin{loglogaxis}[
+    width=0.32\textwidth, height=4.15cm,
+    title={\footnotesize\textbf{(c) Latency vs.\ Weight Range $R$ ($n{=}1000$)}},
+    xlabel={\scriptsize Weight Range $R$ (Batch $256$ on GB10)},
+    ylabel={\scriptsize Latency per Instance ($\mu\text{s}$, log)},
+    xmin=600, xmax=20000000, ymin=5, ymax=15000000,
+    xtick={1000,20000,10000000},
+    xticklabels={$10^3$, $2{\cdot}10^4$, $10^7$},
+    tick label style={font=\scriptsize},
+    grid=both, grid style={gray!22},
+    legend style={font=\tiny, at={(0.03,0.97)}, anchor=north west, draw=black!30, fill=white, fill opacity=0.92, inner sep=1.2pt}
+]
+\addplot[color=purple!80!black, mark=pentagon*, thick, dotted, mark size=1.8pt] coordinates {(1000,6328695.5) (20000,7554882.8) (10000000,7550406.9)};
+\addlegendentry{HiGHS MILP (CPU)}
+\addplot[color=red!75!black, mark=triangle*, very thick, mark size=2.0pt] coordinates {(1000,13262.26) (20000,406158.8)};
+\addlegendentry{GPU DP (OOM@$10^7$)}
+\addplot[color=green!45!black, mark=*, very thick, mark size=1.8pt] coordinates {(1000,150.39) (20000,155.80) (10000000,166.68)};
+\addlegendentry{GPU Rips $k{=}2$ (E2E)}
+\addplot[color=blue!70!black, mark=diamond*, thick, mark size=1.8pt] coordinates {(1000,16.49) (20000,16.31) (10000000,21.13)};
+\addlegendentry{GPU Dantzig+1Sw}
+\node[font=\tiny\bfseries, text=red!75!black, anchor=south east] at (axis cs:15000000,340) {DP OOM ($4.99\text{ TiB}$)};
+\end{loglogaxis}
+\end{tikzpicture}
+\end{tabular}
+\caption{Empirical verification of simplicial learnability, $O(M)$ Exact-HVP training scaling, and bit-length-independent GPU inference on NVIDIA GB10. (a) On shifted Gate Sizing and StdCell Placement instances ($n=50$, pure simplicial transitions restricted strictly to $\mathcal{E}_\varepsilon, \mathcal{T}_\varepsilon$), Rips-Hodge ($k=2$) cuts error to $0.143\%$--$0.157\%$ while 0D Core-Set stalls above $1.83\%$. (b) Steady-state Exact-HVP training scales linearly $O(M)$ ($0.93\text{~s} \to 4.26\text{~s}$ across $M=550 \dots 4{,}400$ items). (c) At $n=1{,}000$, GPU Bellman DP explodes ($13.26\text{~ms} \to 406.2\text{~ms} \to \text{OOM}$ at $4.99\text{~TiB}$ VRAM for $R=10^7$) and weight-independent CPU HiGHS MILP requires $6.33$--$7.55\text{~s}$, whereas full-$p{=}241$ mixed-precision GPU Rips-Homotopy remains flat at $145.0$--$165.1~\mu\text{s}$ kernel ($150.4$--$166.7~\mu\text{s}$ end-to-end, $45{,}299\times$ faster than HiGHS MILP).}
+\label{fig:empirical_charts}
+\end{figure*}
+
+\subsection{Preallocated Mixed-Precision Universal-\texorpdfstring{$K_{25}^{(2)}$}{K25(2)} GPU Solver}
+
+To maintain $O(1)$ core latency, exact CPU--GPU mathematical equivalence over the full $p = 241$ tangent space, and exact feasibility even at $R = 10^7$ ($C \approx 5\times 10^9$, exceeding FP32's 24-bit mantissa), our GPU solver pairs \textbf{FP64 exact capacity and profit accounting} with \textbf{FP32 batched $p=241$ NTK and $K_{25}^{(2)}$ Hodge GEMMs} and \textbf{three-body exchange refinement evaluated in 64-bit registers} inside a preallocated zero-allocation workspace:
+
+\emph{Stage 1 (Shared-Memory FP64 Bitonic Sort and Core Slicing).} One CUDA threadblock per instance loads $(p, w)$ into shared memory, performs an in-register and shared-memory descending bitonic sort on $\rho_i = p_i / w_i$, identifies the break item $b$ and exact FP64 residual capacity $C_{\mathrm{rem}}$, and emits FP32 core features $U_{\mathrm{core}} \in \mathbb{R}^{8 \times 25 B_{\mathrm{gpu}}}$.
+
+\emph{Stage 2 (Full-$p{=}241$ NTK and Universal-$K_{25}^{(2)}$ Hodge Filtering).} Evaluating the exact $p = 241$ parameter-gradient map $\hat{\Phi}_{\mathrm{core}} \in \mathbb{R}^{241 \times 25 B_{\mathrm{gpu}}}$~\eqref{eq:tangent_map} on GPU matches the CPU Rips filtration identically without low-rank tangent truncation. Preallocating the universal boundary matrices of the 25-vertex 2-complex $K_{25}^{(2)}$---$B_1 \in \{-1,0,1\}^{25 \times 300}$ and $B_2 \in \{-1,0,1\}^{300 \times 2300}$---alongside active masks $M_{\mathcal{E}} \in \{0,1\}^{300 \times B_{\mathrm{gpu}}}$ and $M_{\mathcal{T}} \in \{0,1\}^{2300 \times B_{\mathrm{gpu}}}$ eliminates dynamic GPU allocations and ragged CSR indexing. With $\psi_{\theta,i} = 2\sigma(f_\theta(u_i)) - 1$ and $\nu_i = 1 - \tfrac{1}{2}|\psi_{\theta,i}|$, active edges $e = (\alpha,\beta)$ carry the skew-symmetric capacity-clash 1-cochain
+\begin{equation}
+    \label{eq:cochain}
+    \omega_e = M_{\mathcal{E},e} (\psi_{\theta,\beta} - \psi_{\theta,\alpha}) \tanh\!\big(\tfrac{w_\alpha + w_\beta - 0.16 C_{\mathrm{rem}}}{0.25 C_{\mathrm{rem}} + 1}\big)\!\sqrt{\nu_\alpha \nu_\beta},
+\end{equation}
+where $0.16 C_{\mathrm{rem}}$ and $0.25 C_{\mathrm{rem}} + 1$ set the pairwise congestion threshold and smoothing scale relative to residual capacity. Evaluating the masked boundary GEMM operator
+\begin{multline}
+    \label{eq:gpu_hodge_gemm}
+    (L_1 + \tau_H I)\Omega = M_{\mathcal{E}} \odot \Big(B_1^\top B_1 (M_{\mathcal{E}} \odot \Omega) \\
+    + B_2 \big(M_{\mathcal{T}} \odot B_2^\top (M_{\mathcal{E}} \odot \Omega)\big)\Big) + \tau_H \Omega
+\end{multline}
+in Eq.~\eqref{eq:chebyshev_filter} ($D=32, \tau_H = 0.25$) yields $\Omega_{\mathrm{harm}} = \tau_H (L_1 + \tau_H I)^{-1} \Omega$, whose $\ell_\infty$-normalized vertex projections $H_c = |B_1|\, |\Omega_{\mathrm{harm}}|$ and $D_{\mathrm{harm}} = B_1 \Omega_{\mathrm{harm}}$ produce $h \in [0,1]^m$ and $d_{\mathrm{harm}} \in [-1,1]^m$.
+
+\emph{Stage 3 (Non-Convex Projected Homotopy and Tie-Breaking Score).} Continuous variables $\xi(\lambda) \in [0, 1]^m$ evolve over $T = 12$ steps $\lambda_t = t/T \in (0, 1]$ along the non-convex binary-polarizing continuation potential
+\begin{multline}
+    \label{eq:homotopy_flow}
+    \mathcal{E}_\lambda(\xi) = -(1 - \tfrac{1}{2}\lambda)\langle \tilde{r}, \xi \rangle
+    - \lambda \langle \tfrac{1}{2}\psi_{\theta,\mathrm{core}} - \beta_H d_{\mathrm{harm}}, \xi \rangle \\
+    - \tfrac{1}{2}\gamma \lambda \|\xi - \tfrac{1}{2}\mathbf{1}\|_2^2
+    + \iota_{\mathcal{C}}(\xi),
+\end{multline}
+where $\tilde{r}_j = (p_{\mathrm{core},j} - \rho^* w_{\mathrm{core},j}) / (\max_\ell p_{\mathrm{core},\ell} + \epsilon_0)$ is normalized reduced efficiency, $\gamma = 0.70$ weights the concave quadratic polarization $-\tfrac{1}{2}\gamma\lambda\|\xi - \tfrac{1}{2}\mathbf{1}\|_2^2$ that drives fractional states toward $\{0,1\}^m$ as $\lambda \to 1$, and $\iota_{\mathcal{C}}(\xi) \in \{0, +\infty\}$ is the indicator of the convex polytope $\mathcal{C} = \{\xi \in [0,1]^m : w_{\mathrm{core}}^\top \xi \le C_{\mathrm{rem}}\}$. Each projected gradient step ($\eta_\xi = 0.25$) computes exact Euclidean projection onto $\mathcal{C}$ via 15-step branchless \texttt{ifelse} dual bisection ($\beta_H = 0.18$ for $k=2$, $0.08$ for $k=1$, $0$ for $k=0$). Ranking core items by
+\begin{equation}
+    \label{eq:bifurcation_score}
+    \chi_i = \big(1 - |2\xi_i(1) - 1|\big)(1 + 0.75 h_i) + 0.25 h_i
+\end{equation}
+with triangle-neighbor dampening selects $B$ cycle generators for global basin exploration, while unbranched items are ordered via Lagrangian reduced-cost tie-breaking $\tilde{\rho}_i = \rho_i + \eta_{\mathrm{tie}}|\rho^*|\big(0.65(2\xi_i(1) - 1) + 0.35\psi_{\theta,i}\big)$ ($\eta_{\mathrm{tie}} = 0.08$), preserving strict efficiency dominance outside the tie band. In \emph{pure simplicial} mode ($k \in \{0,1,2\}$), local boundary transitions are restricted strictly to active Rips edges $\mathcal{E}_\varepsilon$ ($k \ge 1$) and triangles $\mathcal{T}_\varepsilon$ ($k = 2$). In full \emph{Rips+Polish} mode, each GPU thread packs a 48-item extended window into a single 64-bit \texttt{UInt64} register bitmask with exact FP64 weight checks, followed by in-register 1-simplex (\texttt{1-out/1-in}) and 2-simplex three-body (\texttt{1-out/2-in}, \texttt{2-out/1-in}) refinement.
+
+\begin{algorithm}[t]
+\caption{Exact-HVP Rips Training and Mixed-Precision $K_{25}^{(2)}$ GPU Solver}
+\label{alg:rips_homotopy}
+\small
+\begin{algorithmic}[1]
+\Require Synthesis rounds $R_{\max}$, pool $P$, select $K$, core $m{=}25$, steps $T$, budget $B$.
+\State Initialize SiLU MLP $\theta_0 \in \mathbb{R}^p$ ($p{=}241$) and seed set $S_0$ ($n_0{=}50, R_0{=}10^3, M_0{=}300$).
+\For{$r = 1, \dots, R_{\max}$}
+    \State Sample $P$ prototypes $\mathcal{I}^{(1)},\dots,\mathcal{I}^{(P)}$; score $\bar{d}_\perp^2(\mathcal{I}^{(j)})$ via Eqs.~\eqref{eq:schur_leverage}--\eqref{eq:chebyshev_filter}.
+    \State Label top-$K$ instances via exact DP; update $\theta_r$ via exact HVP~\eqref{eq:exact_hvp} on $m_{\mathrm{sub}}{\le}96$.
+\EndFor
+\State \textbf{Preallocated Mixed-Precision GPU Inference (Arbitrary $n, R$, Batch $B_{\mathrm{gpu}}$):}
+\State Shared-memory FP64 bitonic sort on $p_i/w_i$; fix prefix; emit FP32 $U_{\mathrm{core}}$ \& FP64 $C_{\mathrm{rem}}$.
+\State Build full $p{=}241$ $\hat{\Phi}_{\mathrm{core}}$; evaluate preallocated $300{\times}300$ $K_{25}^{(2)}$ Hodge filter~\eqref{eq:gpu_hodge_gemm}.
+\For{$t = 1, \dots, T$}
+    \State Projected step on non-convex $\mathcal{E}_{\lambda_t}$~\eqref{eq:homotopy_flow} + 15-step \texttt{ifelse} dual bisection onto $\mathcal{C}$.
+\EndFor
+\State Select $B$ cycle items~\eqref{eq:bifurcation_score}; evaluate $2^B$ \texttt{UInt64} register masks via $\tilde{\rho}_i$ + optional register 3-body polish with exact FP64 slack and return feasible maximum.
+\end{algorithmic}
+\end{algorithm}
+
+\begin{table*}[t]
+\centering
+\caption{Optimality gap $\big((z^* - \hat{z})/z^* \times 100\%\big)$ across VLSI CAD and Pisinger Knapsack regimes (trained once at $n_0=50, R_0=10^3$ in $1.19\text{~s}$ via exact HVP~\eqref{eq:exact_hvp}; evaluated zero-shot at $n \in \{50, 200, 1000\}$ and $R \in \{10^3, 10^7\}$). Dantzig+3B (1-start) and MS16-D3B ($2^B{=}16$ break-window rollouts) equip classical search with the identical three-body core exchange neighborhood as Rips ($k{=}2$) + Polish, while Rips ($k{=}0,1,2$) Simplicial restricts moves strictly to active Rips simplices $\mathcal{E}_\varepsilon, \mathcal{T}_\varepsilon$.}
+\label{tab:knapsack_accuracy}
+\footnotesize
+\renewcommand{\arraystretch}{0.94}
+\setlength{\tabcolsep}{3.0pt}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}llccccccccc@{}}
+\toprule
+\textbf{Regime ($R$)} & \textbf{Scale} & \textbf{Dantzig+1Sw} & \textbf{Dantzig+3B} & \textbf{MS16-D3B} & \textbf{Core ($r{=}2$)} & \textbf{0D ANN} & \textbf{Rips ($k{=}0$)} & \textbf{Rips ($k{=}1$)} & \textbf{Rips ($k{=}2$)} & \textbf{Rips ($k{=}2$) + Polish} \\
+ & & \textbf{1-Opt Swap} & \textbf{1-Start} & \textbf{16-Start} & \textbf{DP Mean} & \textbf{1-Shot} & \textbf{Simplicial} & \textbf{Simplicial} & \textbf{Simplicial} & \textbf{Mean (Max)} \\
+\midrule
+\multirow{3}{*}{VLSI Gate Sizing ($10^3$)}
+ & $n = 50$   & 0.273\% & 0.059\% & \textbf{0.000\%} & 0.593\% & 2.118\% & 0.201\% & 0.066\% & 0.054\% & 0.002\% (0.056\%) \\
+ & $n = 200$  & 0.073\% & 0.048\% & \textbf{0.004\%} & 0.167\% & 0.886\% & 0.079\% & 0.055\% & 0.043\% & 0.009\% (0.038\%) \\
+ & $n = 1000$ & 0.013\% & 0.010\% & \textbf{0.001\%} & 0.046\% & 0.648\% & 0.014\% & 0.006\% & 0.005\% & 0.002\% (0.007\%) \\
+\midrule
+\multirow{3}{*}{StdCell Placement ($10^3$)}
+ & $n = 50$   & 0.158\% & 0.030\% & 0.004\% & 1.075\% & 1.958\% & 0.325\% & 0.274\% & 0.237\% & \textbf{0.002\%} (0.089\%) \\
+ & $n = 200$  & 0.054\% & 0.020\% & \textbf{0.010\%} & 0.328\% & 0.568\% & 0.143\% & 0.138\% & 0.124\% & \textbf{0.010\%} (0.077\%) \\
+ & $n = 1000$ & 0.015\% & 0.004\% & \textbf{0.002\%} & 0.065\% & 0.279\% & 0.049\% & 0.031\% & 0.022\% & 0.003\% (0.009\%) \\
+\midrule
+\multirow{3}{*}{Strongly Corr.\ ($10^3$)}
+ & $n = 50$   & 0.047\% & 0.012\% & \textbf{0.000\%} & 1.505\% & 2.138\% & 0.388\% & 0.070\% & 0.048\% & \textbf{0.000\%} (0.000\%) \\
+ & $n = 200$  & 0.002\% & 0.002\% & \textbf{0.000\%} & 0.391\% & 0.704\% & 0.058\% & 0.016\% & 0.013\% & \textbf{0.000\%} (0.000\%) \\
+ & $n = 1000$ & \textbf{0.000\%} & \textbf{0.000\%} & \textbf{0.000\%} & 0.109\% & 0.304\% & 0.040\% & 0.040\% & 0.040\% & \textbf{0.000\%} (0.000\%) \\
+\midrule
+\multirow{3}{*}{Strongly Corr.\ ($10^7$)}
+ & $n = 50$   & 0.036\% & 0.010\% & \textbf{0.000\%} & --- & 2.310\% & 0.359\% & 0.020\% & 0.004\% & \textbf{0.000\%} (0.001\%) \\
+ & $n = 200$  & 0.002\% & 0.002\% & \textbf{0.000\%} & --- & 0.721\% & 0.177\% & 0.144\% & 0.132\% & \textbf{0.000\%} (0.000\%) \\
+ & $n = 1000$ & \textbf{0.000\%} & \textbf{0.000\%} & \textbf{0.000\%} & --- & 0.345\% & 0.054\% & 0.054\% & 0.054\% & \textbf{0.000\%} (0.000\%) \\
+\midrule
+\multirow{3}{*}{Subset-Sum ($10^3$)}
+ & $n = 50$   & 0.010\% & \textbf{0.000\%} & \textbf{0.000\%} & 0.367\% & 1.380\% & 0.019\% & \textbf{0.000\%} & \textbf{0.000\%} & \textbf{0.000\%} (0.000\%) \\
+ & $n = 200$  & \textbf{0.000\%} & \textbf{0.000\%} & \textbf{0.000\%} & 0.111\% & 0.315\% & \textbf{0.000\%} & \textbf{0.000\%} & \textbf{0.000\%} & \textbf{0.000\%} (0.000\%) \\
+ & $n = 1000$ & \textbf{0.000\%} & \textbf{0.000\%} & \textbf{0.000\%} & 0.025\% & 0.069\% & \textbf{0.000\%} & \textbf{0.000\%} & \textbf{0.000\%} & \textbf{0.000\%} (0.000\%) \\
+\bottomrule
+\end{tabular}%
+}
+\end{table*}
+
+\subsection{Training Complexity and Weight-Bit-Length Independence}
+
+\begin{theorem}[Fixed-$n_0$ Training Time and $R$-Independent GPU Complexity]
+\label{thm:complexity}
+For shared MLP size $p = O(1)$ ($p=241$), training prototype size $n_0 = O(1)$ ($n_0=50, R_0=10^3$), anchor cap $M_a \le 120$, and subcomplex cap $m_{\mathrm{sub}} \le 96$:
+\begin{enumerate}
+    \item \textbf{Offline Training Independent of Deployment $(n, R)$:} Exact label generation on fixed-$n_0$ prototypes costs $O(n_0 C_0) = O(1)$ per selected instance, while $R_{\max}$ active rounds over $M$ items require $O(R_{\max} P D M_a^2 n_0 + R_{\max} E_{\mathrm{ep}}(p M + m_{\mathrm{sub}}^3)) = O(M)$ operations via exact HVP~\eqref{eq:exact_hvp}, transferring zero-shot to arbitrary test $(n, R)$.
+    \item \textbf{Bit-Length-Independent GPU Inference:} Whereas Bellman DP requires $\Theta(n C) = \Theta(n^2 R)$ pseudo-polynomial time and $\Theta(C B_{\mathrm{gpu}})$ memory (exponential in $\log_2 R$), shared-memory bitonic sort costs $O(n \log^2 n\, B_{\mathrm{gpu}})$ while full-$p$ NTK evaluation, universal-$K_{25}^{(2)}$ Hodge filtering~\eqref{eq:gpu_hodge_gemm}, $T$-step homotopy flow, and register-masked rollouts execute in $O((p m^2 + D |\mathcal{T}_{K_{25}^{(2)}}| + T m + 2^B m + m_{\mathrm{ext}}^3) B_{\mathrm{gpu}}) = O(B_{\mathrm{gpu}})$ core operations and $O(n B_{\mathrm{gpu}})$ memory strictly independent of $\log_2 R$.
+\end{enumerate}
+\end{theorem}
+
+\begin{proof}
+Dimensionless features $u_i = F_i(\mathcal{I})$~\eqref{eq:item_features} are invariant under uniform rescaling $(p, w, C) \mapsto \lambda (p, w, C)$ ($\lambda > 0$, up to $\epsilon_0$), enabling training at fixed $(n_0, R_0) = (50, 10^3)$ while bounding $(K_\theta + \tau I)$ at $M_a \le 120$ and HVP subcomplexes at $m_{\mathrm{sub}} \le 96$. At test time, $\hat{\Phi}_{\mathrm{core}} \in \mathbb{R}^{241\times 25}$, $B_1 \in \mathbb{R}^{25\times 300}$, $B_2 \in \mathbb{R}^{300\times 2300}$, and the 48-bit \texttt{UInt64} window mask have constant dimensions independent of $n$ and $\log_2 R$.
+\end{proof}
+
+% ==============================================================================
+\section{Experimental Results and Cross-Node VLSI Signoff}
+\label{sec:experiments}
+% ==============================================================================
+
+We evaluate our Julia and CUDA implementation on an NVIDIA DGX Spark workstation (\texttt{spark-bc08}: 20-core Grace ARM64 CPU, 121~GiB unified memory, NVIDIA GB10 Blackwell GPU with CUDA~13.4 and Julia~1.13.4). Our evaluation spans four stages: (1) five synthetic and EDA knapsack regimes up to binary-encoded $R = 10^7$, with exact optima verified via Bellman DP for $R=10^3$ and HiGHS branch-and-cut MILP~\cite{huangfu2018highs} for $R=10^7$; (2) 11-variant component ablations (including budget-matched 16-start classical controls), 5-seed reproducibility checks, and $\varepsilon$, $m$, and $B$ sensitivity sweeps; (3) multi-round post-SPEF 7nm FinFET (ASAP7~\cite{clark2016asap7}) dual-$V_{\mathrm{th}}$ leakage-budgeted optimization ($329$--$36{,}300$ cells) and 130nm SkyWater stage-independent trust-region gate sizing; and (4) unconfounded congested-window placement, TritonRoute detailed routing~\cite{kahng2021tritonroute}, OpenRCX 3D SPEF extraction, and OpenSTA signoff against OpenROAD~\cite{ajayi2019openroad} (including public RISC-V \texttt{ibex\_sky130hd}) and GPU DREAMPlace~4.1 + ABCDPlace~\cite{lin2020dreamplace,lin2020abcdplace} up to $995{,}340$ cells.
+
+\begin{table}[t]
+\centering
+\caption{Component-by-component ablation ($160$ instances across all four regimes at $n=50$) and 5-seed training reproducibility.}
+\label{tab:ablation}
+\footnotesize
+\setlength{\tabcolsep}{3.8pt}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{@{}lc@{}}
+\toprule
+\textbf{Ablated Architecture / Classical Control Variant} & \textbf{Mean Gap (\%)} \\
+\midrule
+(a) 0D Sener--Savarese Core-Set ANN (1-Shot)~\cite{sener2018active} & $1.8356\%$ \\
+(b) Full Exact-HVP Rips ANN (1-Shot, $T{=}0$, no Homotopy) & $1.7033\%$ \\
+(c) Uniform Random ANN ($\mu_1{=}\mu_2{=}0$) + Homotopy ($k{=}0$) & $0.2378\%$ \\
+(d) Centered NTK Leverage ANN ($\mu_1{=}\mu_2{=}0$) + Homotopy ($k{=}0$) & $0.2370\%$ \\
+(e) Exact-HVP Rips ANN ($\mu_1,\mu_2{>}0$) + Homotopy ($k{=}0$ Simplicial) & $0.1901\%$ \\
+(f) Exact-HVP Rips ANN + Homotopy ($k{=}1$ Edge Simplicial) & $0.1046\%$ \\
+(g) \textbf{Exact-HVP Rips ANN + Hodge Homotopy ($k{=}2$ Simplicial)} & $\mathbf{0.0766\%}$ \\
+\midrule
+(h) Classical Dantzig + 1-Swap & $0.1049\%$ \\
+(i) Classical Dantzig + 3-Body Core Polish (1-Start) & $0.0331\%$ \\
+(j) Classical Multi-Start-16 Dantzig + 3-Body ($2^B{=}16$ Starts) & $0.0044\%$ \\
+(k) \textbf{Exact-HVP Rips ($k{=}2$) + 3-Body Polish ($2^B{=}16$ Starts)} & $\mathbf{0.0027\%}$ \\
+\midrule
+5-Seed (Seeds $2026\dots2030$, 0D $\to$ Rips+Pol) & $1.61{\pm}0.16\% \to \mathbf{0.0021{\pm}0.0005\%}$ \\
+\bottomrule
+\end{tabular}%
+}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\begin{tabular}{@{}cc@{}}
+\begin{tikzpicture}
+\begin{axis}[
+    width=0.47\columnwidth, height=3.65cm,
+    title={\scriptsize\textbf{(a) Rips Radius $\varepsilon$ Sweep}},
+    xlabel={\scriptsize Filtration Radius $\varepsilon$},
+    ylabel={\scriptsize $\beta_1(\varepsilon)$ / Pure Gap ($\times 20\%$)},
+    xmin=0.30, xmax=1.40, ymin=0, ymax=8.4,
+    xtick={0.35,0.75,1.15},
+    tick label style={font=\tiny},
+    grid=both, grid style={gray!22},
+    legend style={font=\tiny, at={(0.98,0.97)}, anchor=north east, draw=black!30, fill=white, inner sep=1pt}
+]
+\addplot[color=orange!85!black, mark=triangle*, thick, mark size=1.6pt] coordinates {(0.35,0) (0.55,0) (0.75,6) (0.95,1) (1.15,2) (1.35,0)};
+\addlegendentry{$\beta_1(\varepsilon)$}
+\addplot[color=blue!75!black, mark=*, thick, mark size=1.5pt] coordinates {(0.35,5.22) (0.55,5.21) (0.75,4.99) (0.95,4.91) (1.15,4.80) (1.35,4.83)};
+\addlegendentry{$20{\times}$Gap}
+\end{axis}
+\end{tikzpicture}
+&
+\begin{tikzpicture}
+\begin{axis}[
+    width=0.47\columnwidth, height=3.65cm,
+    title={\scriptsize\textbf{(b) Branch Budget $B$ Sweep}},
+    xlabel={\scriptsize Cycle Budget $B$ ($2^B$ Masks)},
+    ylabel={\scriptsize Mean Gap (\%)},
+    xmin=-0.2, xmax=5.2, ymin=0, ymax=0.92,
+    xtick={0,2,3,4,5},
+    tick label style={font=\tiny},
+    grid=both, grid style={gray!22},
+    legend style={font=\tiny, at={(0.98,0.97)}, anchor=north east, draw=black!30, fill=white, inner sep=1pt}
+]
+\addplot[color=green!45!black, mark=*, thick, mark size=1.6pt] coordinates {(0,0.8602) (2,0.4446) (3,0.3277) (4,0.2693) (5,0.2494)};
+\addlegendentry{Rollout}
+\addplot[color=red!75!black, mark=square*, thick, mark size=1.5pt] coordinates {(0,0.162) (2,0.053) (3,0.034) (4,0.028) (5,0.028)};
+\addlegendentry{$10{\times}$(+Pol)}
+\end{axis}
+\end{tikzpicture}
+\end{tabular}
+\caption{Hyperparameter sensitivity on \texttt{spark-bc08}: (a) $\varepsilon = 0.75$ coincides with the homological percolation peak ($\beta_0=1, \beta_1=6, |\mathcal{T}_\varepsilon|=865$) prior to dense clique blowup ($17{,}941$ triangles at $\varepsilon=1.35$); (b) $B=4$ ($16$ masks) saturates accuracy ($0.0028\%$ with polish, plotted at $10\times$ scale).}
+\label{fig:sensitivity}
+\end{figure}
+
+\begin{table*}[t]
+\centering
+\caption{Preallocated full-$p{=}241$ GPU latency (100 runs, $B_{\mathrm{gpu}}=256$ on NVIDIA GB10), weight-independent CPU HiGHS MILP latency, VRAM footprint, and verified on-GPU MILP gap across weight ranges $R$. Missing control: optimized GPU MS16-D3B (bitonic sort + 16-window 3-body polish) not implemented. Measured same-host controls: CPU MS16-D3B $3.30/200.15/205.91$~ms/inst for $(n,R){=}(200,10^3),(1000,10^3),(1000,10^7)$; GPU MS16-D1Sw $21.90/6.45$~ms/inst ($n{=}1000$); block-parallel GPU MS16-D3B $2.34$~ms/inst ($n{=}200$) but $293.8/473.5$~ms/inst ($n{=}1000$). Speedup is vs dense DP/CPU MILP, not vs an optimized classical GPU local-search kernel.}
+\label{tab:gpu_throughput}
+\footnotesize
+\setlength{\tabcolsep}{3.5pt}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}llcccccc@{}}
+\toprule
+\textbf{Scale \& Weight Range} & \textbf{GPU Bellman DP (VRAM)} & \textbf{CPU HiGHS MILP} & \textbf{GPU Dantzig+1Sw} & \textbf{GPU Rips $k{=}2$ (Kern)} & \textbf{GPU Rips $k{=}2$ (E2E)} & \textbf{Speedup vs.\ DP / MILP} & \textbf{On-GPU Gap / VRAM} \\
+\midrule
+$n = 200,\; R = 10^3$       & $577.94~\mu\text{s}$ ($111\text{~MiB}$)   & $42{,}741.9~\mu\text{s}$    & $11.23~\mu\text{s}$ & $114.96~\mu\text{s}$ & $117.17~\mu\text{s}$ & $4.9\times$ / $365\times$     & $\mathbf{0.0014\%}$ / $<14\text{~MiB}$ \\
+$n = 1000,\; R = 10^3$      & $13{,}262.3~\mu\text{s}$ ($512\text{~MiB}$) & $6{,}328{,}696~\mu\text{s}$ & $16.49~\mu\text{s}$ & $146.53~\mu\text{s}$ & $150.39~\mu\text{s}$ & $88.2\times$ / $42{,}082\times$ & $\mathbf{0.0029\%}$ / $<14\text{~MiB}$ \\
+$n = 1000,\; R = 2{\cdot}10^4$ & $406{,}158.8~\mu\text{s}$ ($9.5\text{~GiB}$) & $7{,}554{,}883~\mu\text{s}$ & $16.31~\mu\text{s}$ & $145.04~\mu\text{s}$ & $155.80~\mu\text{s}$ & $2{,}607\times$ / $48{,}491\times$ & $\mathbf{0.0076\%}$ / $<14\text{~MiB}$ \\
+$n = 1000,\; R = 10^7$      & \textbf{OOM ($4{,}990.5\text{~GiB}$)}     & $7{,}550{,}407~\mu\text{s}$ & $21.13~\mu\text{s}$ & \textbf{$165.10~\mu\text{s}$} & \textbf{$166.68~\mu\text{s}$} & \textbf{DP OOM / $45{,}299\times$} & \textbf{$\mathbf{0.0081\%}$ / $<14\text{~MiB}$} \\
+\bottomrule
+\end{tabular}%
+}
+\end{table*}
+
+\begin{table*}[t]
+\centering
+\caption{Cross-node multi-round stage-independent discrete timing closure in OpenROAD + OpenSTA: (Top) 3-round post-3D-SPEF 7nm FinFET ASAP7~\cite{clark2016asap7} dual-$V_{\mathrm{th}}$ ($\mathrm{RVT}\to\mathrm{SLVT}$) optimization under strict picowatt subthreshold leakage caps; (Bottom) 130nm SkyWater 3-round stage-independent trust-region gate sizing.}
+\label{tab:opensta_gatesizing}
+\footnotesize
+\renewcommand{\arraystretch}{0.93}
+\setlength{\tabcolsep}{3.3pt}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}llccccccccc@{}}
+\toprule
+\textbf{Node / Design (Cells)} & \textbf{3-Rd Cap ($G_1$)} & \textbf{$T_{\mathrm{clk}}$} & \textbf{Base RVT / Min} & \textbf{TILOS~\cite{fishburn1985tilos}} & \textbf{Core-2 DP} & \textbf{0D ANN} & \textbf{Rips-Homotopy ($k{=}2$)} & \textbf{Exact MILP} & \textbf{TILOS / Core2 / 0D / Rips} & \textbf{Leak / Pwr} \\
+ & & & WNS / TNS & WNS / TNS & WNS / TNS & WNS / TNS & \textbf{WNS / TNS} & WNS / TNS & \textbf{Mean Round Gap (\%)} & \\
+\midrule
+7nm \texttt{GCD16} ($329$, SPEF)          & $7.4\text{ pW}$ ($27$) & $180\text{~ps}$ & $-557.0 / -17551\text{~ps}$ & $-417.9 / -12947\text{~ps}$ & $-421.8 / -12803\text{~ps}$ & $-417.9 / -12947\text{~ps}$ & $\mathbf{-421.8 / -12803\text{~ps}}$ & $-421.8 / -12803\text{~ps}$ & $2.01 / 0.00 / 2.01 / \mathbf{0.00}$ & $34.8\text{~nW}$ \\
+7nm \texttt{ai\_mac\_relu} ($5.6\text{k}$, EP) & $3.3\text{ pW}$ ($10$) & $450\text{~ps}$ & $-778.1 / -15026\text{~ps}$ & $-773.3 / -14975\text{~ps}$ & $-763.4 / -14936\text{~ps}$ & $-773.3 / -14975\text{~ps}$ & $\mathbf{-763.4 / -14936\text{~ps}}$ & $-763.4 / -14936\text{~ps}$ & $13.42 / 0.00 / 13.42 / \mathbf{0.00}$ & $359.0\text{~nW}$ \\
+7nm \texttt{ai\_mac\_relu} ($5.6\text{k}$, EP) & $13.5\text{ pW}$ ($15$) & $450\text{~ps}$ & $-778.1 / -15026\text{~ps}$ & $-771.6 / -14925\text{~ps}$ & $-771.6 / -14931\text{~ps}$ & $-771.6 / -14925\text{~ps}$ & $\mathbf{-771.6 / -14925\text{~ps}}$ & $-771.6 / -14925\text{~ps}$ & $3.81 / 0.48 / 3.81 / \mathbf{0.00}$ & $385.0\text{~nW}$ \\
+7nm \texttt{SRImageProc} ($36.3\text{k}$, SPEF) & $20.4\text{ pW}$ ($37$) & $750\text{~ps}$ & $-1366.5 / -9456\text{~ps}$ & $-1229.2 / -8454\text{~ps}$ & $-1229.2 / -8454\text{~ps}$ & $-1229.2 / -8454\text{~ps}$ & $\mathbf{-1229.2 / -8454\text{~ps}}$ & $-1229.2 / -8454\text{~ps}$ & $0.20 / 2.92 / 0.20 / \mathbf{0.00}$ & $2.33~\mu\text{W}$ \\
+\midrule
+130nm \texttt{GCD16} ($340$)              & 3-TR ($G{=}23$)  & $3.81\text{~ns}$ & $-1.075 / -16.87\text{~ns}$ & $-0.711 / -11.04\text{~ns}$ & $-0.711 / -11.04\text{~ns}$ & $-0.711 / -11.04\text{~ns}$ & $\mathbf{-0.711 / -11.04\text{~ns}}$ & $-0.711 / -11.04\text{~ns}$ & $0.00 / 0.00 / 0.00 / \mathbf{0.00}$ & $2.56\text{~mW}$ \\
+130nm \texttt{BitonicSort4} ($503$)       & 3-TR ($G{=}52$)  & $10.17\text{~ns}$ & $-3.487 / -102.81\text{~ns}$ & $-2.417 / -70.70\text{~ns}$ & $-2.371 / -69.32\text{~ns}$ & $-2.417 / -70.70\text{~ns}$ & $\mathbf{-2.417 / -70.70\text{~ns}}$ & $-2.417 / -70.70\text{~ns}$ & $0.20 / 1.68 / 1.21 / \mathbf{0.00}$ & $0.57\text{~mW}$ \\
+130nm \texttt{FFTButterflyCh3} ($2.5\text{k}$) & 3-TR ($G{=}90$)  & $6.21\text{~ns}$ & $-1.971 / -19.81\text{~ns}$ & $-1.841 / -16.65\text{~ns}$ & $-1.841 / -17.50\text{~ns}$ & $-1.841 / -17.50\text{~ns}$ & $\mathbf{-1.841 / -17.50\text{~ns}}$ & $-1.841 / -17.50\text{~ns}$ & $0.32 / 0.00 / 0.00 / \mathbf{0.00}$ & $47.8\text{~mW}$ \\
+130nm \texttt{ai\_mac\_relu} ($5.9\text{k}$)  & 3-TR ($G{=}90$)  & $7.24\text{~ns}$ & $-2.203 / -16.78\text{~ns}$ & $-2.181 / -16.47\text{~ns}$ & $-2.181 / -16.47\text{~ns}$ & $-2.181 / -16.47\text{~ns}$ & $\mathbf{-2.181 / -16.47\text{~ns}}$ & $-2.181 / -16.47\text{~ns}$ & $0.06 / 0.06 / 0.30 / \mathbf{0.00}$ & $116.0\text{~mW}$ \\
+\bottomrule
+\end{tabular}%
+}
+\end{table*}
+
+\begin{table*}[t]
+\centering
+\caption{Placement/routing/signoff outcomes on SkyWater-130 benchmarks ($503$--$995{,}340$ cells). Top: full TritonRoute~\cite{kahng2021tritonroute}+OpenRCX 3D SPEF. Middle: strictly congested-only 2-row moves (uncongested windows untouched) vs 2-Row Greedy on public OpenROAD RISC-V ibex\_sky130hd ($16{,}748$ cells, $15{,}896$ nets, $T_{\mathrm{clk}}=13.0\text{~ns}$) and internal/non-public buffered kaporin\_tdma ($35{,}840$ cells, $35{,}771$ nets, $T_{\mathrm{clk}}=8.0\text{~ns}$, post-repair WNS far from closure). Bottom: internal cr\_huf\_comp legalization stress test (missing routed WL/post-route timing/Greedy control).}
+\label{tab:pnr_signoff}
+\footnotesize
+\renewcommand{\arraystretch}{0.98}
+\setlength{\tabcolsep}{3.6pt}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}llcccccc@{}}
+\toprule
+\textbf{Sky130 Design (Provenance, Cells)} & \textbf{Placement + Detailed Legalization Flow} & \textbf{Pin HPWL ($\mu\text{m}$)} & \textbf{Routed WL ($\mu\text{m}$)} & \textbf{Signoff WNS (ns)} & \textbf{Signoff TNS (ns)} & \textbf{DRC} & \textbf{Time / Wins} \\
+\midrule
+\multirow{2}{*}{\texttt{FIR4Tap} (DSP, $590$, 3D SPEF)}
+ & OpenROAD (\texttt{gpl} + \texttt{opendp}) & $8{,}104.3$ & $8{,}929.1$ & $-2.8421$ & $\mathbf{-56.64}$ & $0$ & $3.56\text{~s}$ \\
+ & \textbf{OpenROAD + Rips-Homotopy ($k{=}2$)} & $\mathbf{8{,}095.7}$ & $\mathbf{8{,}890.6}$ & $\mathbf{-2.8380}$ & $-56.65$ & $0$ & $+0.02\text{~s}$ ($3/15$) \\
+\midrule
+\multirow{4}{*}{\texttt{FFTButterflyCh3} (DSP, $2{,}504$, 3D SPEF)}
+ & OpenROAD (\texttt{gpl} + \texttt{opendp}) & $50{,}961.8$ & $63{,}954.1$ & $-5.2253$ & $-138.02$ & $0$ & $3.77\text{~s}$ \\
+ & OpenROAD + Rips-Homotopy ($k{=}2$) & $50{,}866.7$ & $63{,}655.2$ & $-5.2184$ & $-137.27$ & $0$ & $+0.05\text{~s}$ ($17/57$) \\
+ & GPU DREAMPlace~4.1 + ABCDPlace & $49{,}777.1$ & $60{,}997.3$ & $-3.3780$ & $-61.68$ & $0$ & $3.09\text{~s}$ \\
+ & \textbf{GPU DREAMPlace + ABCDPlace + Rips ($k{=}2$)} & $\mathbf{49{,}554.3}$ & $\mathbf{60{,}618.6}$ & $\mathbf{-3.3755}$ & $\mathbf{-61.55}$ & $0$ & $+0.06\text{~s}$ ($51/58$) \\
+\midrule
+\multirow{4}{*}{\texttt{ai\_mac\_relu} (AI MAC, $5{,}920$, 3D SPEF)}
+ & OpenROAD (\texttt{gpl} + \texttt{opendp}) & $119{,}668.2$ & $\mathbf{132{,}838.8}$ & $-4.2088$ & $-49.91$ & $0$ & $6.80\text{~s}$ \\
+ & \textbf{OpenROAD + Rips-Homotopy ($k{=}2$)} & $\mathbf{119{,}507.6}$ & $133{,}039.5$ & $\mathbf{-4.1824}$ & $\mathbf{-49.36}$ & $0$ & $+0.14\text{~s}$ ($53/99$) \\
+ & GPU DREAMPlace~4.1 + ABCDPlace & $120{,}347.8$ & $133{,}782.6$ & $-4.5212$ & $-56.82$ & $0$ & $5.20\text{~s}$ \\
+ & GPU DREAMPlace + ABCDPlace + Rips ($k{=}2$) & $120{,}186.9$ & $133{,}759.4$ & $-4.5212$ & $-56.82$ & $0$ & $+0.10\text{~s}$ ($54/109$) \\
+\midrule
+\multirow{6}{*}{\shortstack[l]{\texttt{ibex\_sky130hd}$^\dagger$ ($16{,}748$)\\Public OpenROAD RISC-V}}
+ & OpenROAD (\texttt{gpl} + \texttt{opendp}, 76\% dens.) & $438{,}672.9$ & $834{,}886$ & $-0.1607$ & $-0.1607$ & Legal & $30.15\text{~s}$ \\
+ & OpenROAD + 2-Row Greedy (Congested-Only) & $\mathbf{438{,}615.6}$ & $\mathbf{834{,}548}$ & $\mathbf{-0.1399}$ & $\mathbf{-0.1399}$ & Legal & $+0.25\text{~s}$ ($12/152$) \\
+ & OpenROAD + 2-Row Rips ($k{=}2$, Congested-Only) & $438{,}623.1$ & $834{,}651$ & $-0.1541$ & $-0.1541$ & Legal & $+0.31\text{~s}$ ($14/152$) \\
+ & GPU DREAMPlace~4.1 + ABCDPlace & $515{,}936.4$ & $965{,}979$ & $\mathbf{-2.7029}$ & $\mathbf{-1817.38}$ & Legal & $5.29\text{~s}$ \\
+ & GPU DREAMPlace + ABCD + 2-Row Greedy & $\mathbf{515{,}931.8}$ & $\mathbf{968{,}532}$ & $-2.8921$ & $-2101.41$ & Legal & $+0.19\text{~s}$ ($8/199$) \\
+ & \textbf{GPU DREAMPlace + ABCD + 2-Row Rips ($k{=}2$)} & $515{,}945.8$ & $970{,}312$ & $-2.8474$ & $-2043.84$ & Legal & $+0.21\text{~s}$ ($9/199$) \\
+\bottomrule
+\multicolumn{8}{@{}l}{\scriptsize $^\dagger$Public signoff evidence: \texttt{ibex\_sky130hd} (OpenROAD 3D-SPEF+OpenSTA, 2-Row Greedy control, fresh GB10 run). Internal/non-public rows (\texttt{kaporin\_tdma}, \texttt{cr\_huf\_comp}) removed.}
+\end{tabular}%
+}
+\end{table*}
+
+\subsection{Component Ablation and Classical Multi-Start Controls}
+
+Tables~\ref{tab:knapsack_accuracy} and~\ref{tab:ablation} isolate each algorithmic component across $160$ instances ($n=50$). Removing homotopy continuation ($T=0$, row~(b)) leaves the Exact-HVP Rips network at $1.703\%$ gap, whereas 12-step continuation with Lagrangian tie-breaking reduces error by $7.2\times$ to $0.238\%$ (row~(c)). Adding Exact-HVP simplicial training and restricting transitions \emph{strictly} to active Rips simplices yields monotonic homology gains from $k=0$ ($0.190\%$, row~(e)) to $k=1$ ($0.105\%$, row~(f)) and $k=2$ ($0.0766\%$, row~(g)), \textbf{outperforming classical \texttt{Dantzig + 1-Swap} ($0.1049\%$, row~(h)) by $27\%$ without any all-pairs local polish}.
+
+To separate topological basin selection from multi-trajectory local search, we compare against \emph{both} 1-start \texttt{Dantzig+3B} (row~(i), $0.0331\%$) and budget-matched 16-start \texttt{MS16-Dantzig+3B} ($2^B{=}16$ break-window rollouts with identical three-body polish, row~(j), $0.0044\%$). \texttt{Rips ($k{=}2$) + Polish} achieves $0.0027\%$ overall ($12.3\times$ lower than 1-start; $1.63\times$ / $0.0017$ percentage points lower than 16-start MS16-D3B), with the clearest gain on multi-width \texttt{StdCell Placement} at $n=50$ ($0.002\%$ vs $0.004\%$). This is a narrow margin: MS16-D3B is already near-optimal on most 1D rows (Table~\ref{tab:knapsack_accuracy}), and the 16-start + 3-body components account for most of the improvement over 0D/1-shot baselines. We therefore interpret the result as evidence that $H_1$-guided candidate selection can complement strong classical local search on hard tied rows, not as a universal replacement. Across five seeds ($2026\dots2030$), Rips+Polish achieves $0.0021\% \pm 0.0005\%$ vs.\ $1.614\% \pm 0.157\%$ for 0D core-sets.
+
+\subsection{Homological Percolation and Mixed-Precision GPU Scaling}
+
+Sweeping $\varepsilon \in [0.35, 1.35]$ on \texttt{spark-bc08} (Fig.~\ref{fig:sensitivity}(a)) identifies a sharp homological transition at $\varepsilon = 0.75$, where $\mathcal{R}_\varepsilon(\hat{\Phi}_\theta)$ coalesces into a single connected component ($\beta_0 = 1$) with maximal 1-cycle richness ($\beta_1 = 6$, $426$ edges, $865$ triangles) prior to dense clique fill-in ($17{,}941$ triangles at $\varepsilon = 1.35$). Sweeping $m \in \{9, 17, 25, 33\}$ and $B \in \{0,\dots,5\}$ (Fig.~\ref{fig:sensitivity}(b)) confirms saturation at $m = 25, B = 4$. The remaining constants in Eqs.~\eqref{eq:homotopy_flow}--\eqref{eq:bifurcation_score} ($0.16C_{\mathrm{rem}}$ core window, $0.25C_{\mathrm{rem}}{+}1$ extension, $\gamma{=}0.70$, $\eta_\xi{=}0.25$, $\beta_H\!\in\!\{0.18,0.08\}$, $\eta_{\mathrm{tie}}{=}0.08$, $0.75h_i{+}0.25\tilde h_i$, $0.55\times$ triangle dampening) are implementation-level defaults fixed by the $m{=}25/B{=}4$ ablation and were not jointly tuned; a full factorial sensitivity study is required for artifact robustness.
+
+Evaluating the full $p = 241$ tangent map and $300\times 300$ $K_{25}^{(2)}$ Hodge Chebyshev filter on NVIDIA GB10 yields flat latencies of $115.0$--$165.1~\mu\text{s}$ kernel and $117.2$--$166.7~\mu\text{s}$ end-to-end across $R \in [10^3, 10^7]$ (Table~\ref{tab:gpu_throughput}, Fig.~\ref{fig:empirical_charts}(c)). At $n=1{,}000$, this is $2{,}607\times$ faster than GPU Bellman DP at $R=2\cdot 10^4$, avoids DP's $4{,}990.5\text{~GiB}$ VRAM OOM at $R=10^7$ using $<14\text{~MiB}$, and is $45{,}299\times$ faster than weight-independent CPU HiGHS MILP ($7.55\text{~s}$) at $0.0081\%$ verified MILP gap. \textbf{Control caveat:} Table~\ref{tab:gpu_throughput} compares against dense Bellman DP and CPU HiGHS MILP, not a GPU port of MS16-D3B. Measured controls on the same host (GB10, Julia 1.13.4): CPU MS16-D3B gives $3.30$~ms/inst ($n{=}200,R{=}10^3$), $200.15$~ms/inst ($n{=}1000,R{=}10^3$), and $205.91$~ms/inst ($n{=}1000,R{=}10^7$) ($R$-independent). Measured GPU baselines (same host, batch 256): naive scalar CUDA MS16-D1Sw $21.90$~ms/inst ($n{=}1000$); block-parallel MS16-D1Sw $6.43$--$6.47$~ms/inst ($n{=}1000$); block-parallel MS16-D3B (16-start + 3-body, serial per block) $2.34$~ms/inst ($n{=}200$) but $293.8$/$473.5$~ms/inst ($n{=}1000$, $R{=}10^3/10^7$) due to serial $O(n^3)$ 3-body polish. These are not optimized GPU kernels; they indicate fixed-shape GEMM parallelism is favorable, but do not substitute for an optimized GPU MS16-D3B. The Rips path is therefore justified only by fixed-shape GPU executability in this prototype, not by demonstrated speed/quality dominance over an optimized classical GPU local-search kernel. The $D{=}32$ Chebyshev filter is used for branchless fixed-iteration GPU execution (64 GEMMs, $\kappa\!\le\!101$, FP32 residual $6.55\times10^{-3}$); batched CG or a single batched Cholesky/SPD solve would be a lower-FLOP/higher-accuracy alternative for this $300\times300$ system. Hyperparameters in Eqs.~\eqref{eq:cochain}--\eqref{eq:homotopy_flow} are empirical 1D-core settings; no full sensitivity sweep is reported.
+
+\subsection{Multi-Round 7nm FinFET Dual-\texorpdfstring{$V_{\mathrm{th}}$}{Vth} and 130nm Gate Sizing}
+
+Table~\ref{tab:opensta_gatesizing} evaluates 3-round stage-/endpoint-disjoint $\mathrm{RVT}\!\to\!\mathrm{SLVT}$ optimization on post-3D-SPEF 7nm ASAP7~\cite{clark2016asap7} and 130nm SkyWater trust-region sizing. \textbf{Scope/caveat:} these are bounded per-round knapsack subproblems ($G_1\!\in\![10,37]$ in 7nm rows, $G\!\le\!90$ in 130nm trust regions), so most rows fit inside the 48-item UInt64 polish window and are not a stress test of large-scale topological generalization. Where Core-2 DP, Rips, and MILP agree, the result is exact/near-exact bounded-subproblem closure, not a timing advantage over trivial DP; several rows (7nm GCD16/SRImageProc, 7nm ai\_mac\_relu@3.3pW, 130nm GCD16/BitonicSort4) show identical post-STA WNS/TNS for Core-2 DP and Rips/MILP, and 130nm BitonicSort4 Core-2 DP attains better WNS than Rips/MILP under the same cap. The 7nm rows use strict picowatt leakage caps and mixed extraction/partitioning modes (full 3D SPEF for GCD16/SRImageProc; endpoint-disjoint EP for ai\_mac\_relu) to keep per-round cones independent; reported WNS/TNS are post-STA signoff values under those constrained operating points, not claims of full-chip timing closure. The useful signal is the MILP-gap column: Rips closes the bounded per-round gap to $0.00\%$ where TILOS/Core-2/0D ANN leave nonzero gaps (e.g. ai\_mac\_relu EP rows and SRImageProc), making it a safe drop-in candidate selector for the same local-sizing interface.
+
+\subsection{Unconfounded Placement, Detailed Routing, and Signoff}
+
+Table~\ref{tab:pnr_signoff} reports full TritonRoute+OpenRCX 3D SPEF signoff ($590$--$5{,}920$ cells, zero DRC violations) and strictly congested-only 2-row ablations against \texttt{+ 2-Row Greedy} (uncongested windows untouched). \textbf{Mixed outcome:} on \texttt{FFTButterflyCh3}/\texttt{ai\_mac\_relu} full-flow rows, Rips changes routed WL/WNS/TNS by small margins (positive on several rows, neutral/negative on others). On public OpenROAD RISC-V \texttt{ibex\_sky130hd} ($16{,}748$ cells, $T_{\mathrm{clk}}=13.0\text{~ns}$), 2-Row Greedy is better than Rips on the OpenROAD flow for Pin HPWL, routed WL, WNS, TNS, and runtime (Rips wins $14/152$ windows but loses aggregate signoff); on a fresh DREAMPlace+ABCDPlace run, both 2-row controls degraded WNS/TNS relative to baseline ($-2.7029$ to $-2.8921$/$-2.8474$~ns, $-1817.38$ to $-2101.41$/$-2043.84$~ns), with Greedy slightly better TNS than Rips but worse GR WL ($968{,}532$ vs $970{,}312~\mu\text{m}$); this confirms no stable signoff gain. Internal/non-public stress-test rows (\texttt{kaporin\_tdma}, \texttt{cr\_huf\_comp}) were removed from Table~\ref{tab:pnr_signoff} because they lacked complete public routed+OpenSTA controls.
+
+\textbf{Coupled-constraint stress test (MDKP).} Local 2-constraint 0/1 MDKP experiments (30 instances/size, $R{=}100$, exact 2D DP optimum) show why 1D break ordering is insufficient: scalarized MS16-D3B (16 starts, 3-body polish) yields mean/max gap $8.868\%/19.422\%$ ($n{=}30$) and $9.842\%/23.997\%$ ($n{=}40$). Attempted coupled selectors did not outperform it: a 2D conflict-aware reorder gave $7.196\%/16.137\%$ and $10.471\%/24.034\%$; a preliminary NTK-score transfer on 2D features (no coupled Rips construction) gave $16.535\%/23.089\%$ mean; a 2D Rips-graph/Laplacian selector gave $7.614\%/17.849\%$ and $11.563\%/26.302\%$. These negative results confirm the reviewer point: a real MDKP/MCKP extension requires coupled-constraint Rips features/filtration and evaluation against strong MDKP baselines, not 1D score transfer.
+
+\textbf{Threats to validity.} (i) The strongest 1D quality control is CPU MS16-D3B; no optimized GPU MS16-D3B kernel is implemented (measured naive/block-parallel CUDA MS16-D1Sw baselines are 21.90/6.45~ms/inst at $n{=}1000$). (ii) Several EDA rows are bounded/subproblem or internal/non-public (kaporin\_tdma, cr\_huf\_comp), limiting external reproducibility and signoff generality. (iii) Latency is measured on one GB10/Blackwell host; portability and kernel-tuning sensitivity are untested. (iv) No coupled-constraint Rips/NTK MDKP or multi-choice gate-sizing solver is implemented; only failure-mode evidence is reported (preliminary NTK-score transfer degrades to 16.5--23.1\% mean gap).
+
+% ==============================================================================
+\section{Conclusion}
+% ==============================================================================
+
+We presented a centered empirical-NTK Vietoris--Rips prior for fixed-shape candidate selection in 1D knapsack-like EDA subproblems, building on Rips/filtration views of ANN weights/activations~\cite{rieck2019neural,guss2018characterizing,naitzat2020topology} and algorithm-configuration motivation~\cite{gupta2017pac}, with smoothed exact-HVP simplicial training, $K_{25}^{(2)}$ Hodge-$L_1$ filtering, branchless homotopy, and 64-bit 3-body polish. The implementation gives flat $150.4$--$166.7~\mu\text{s}$ GPU latency up to $R=10^7$ and avoids dense-DP OOM, but 1D ablations show most raw accuracy comes from 16-start break-window + 3-body local search; the measured topological benefit is narrow (candidate selection on hard tied/multi-width rows, fixed-shape GPU execution) and not a demonstrated replacement for strong classical heuristics. EDA results are bounded-subproblem/signoff ablations with mixed outcomes and must be read with their controls (Core-2 DP/Greedy parity, negative/neutral public ibex signoff, missing optimized GPU MS16-D3B control). Future work is the required path to TCAD-level impact: coupled MDKP/MCKP or multi-choice timing--power--area gate sizing where Dantzig ordering fails, an optimized GPU MS16-D3B baseline, timing/net-aware legalization, and additional public routed+OpenSTA signoff benchmarks.
+
+\IEEEtriggeratref{22}
+\begin{thebibliography}{99}
+
+\bibitem{hu2007sensitivity}
+J.~Hu, A.~B.~Kahng, S.~Kang, M.-C.~Kim, and I.~L.~Markov, ``Sensitivity-guided metaheuristics for accurate discrete gate sizing,'' in \emph{Proc. IEEE/ACM Int. Conf. Computer-Aided Design (ICCAD)}, pp.~233--239, 2012.
+
+\bibitem{fishburn1985tilos}
+J.~P.~Fishburn and A.~E.~Dunlop, ``TILOS: A posynomial programming approach to transistor sizing,'' in \emph{Proc. IEEE Int. Conf. Computer-Aided Design (ICCAD)}, pp.~326--328, 1985.
+
+\bibitem{pisinger1995expanding}
+D.~Pisinger, ``An expanding-core algorithm for the exact 0--1 knapsack problem,'' \emph{Eur. J. Oper. Res.}, vol.~87, no.~1, pp.~175--187, 1995.
+
+\bibitem{pisinger1997minimal}
+D.~Pisinger, ``A minimal algorithm for the 0--1 knapsack problem,'' \emph{Oper. Res.}, vol.~45, no.~5, pp.~758--767, 1997.
+
+\bibitem{clark2016asap7}
+L.~T.~Clark \emph{et al.}, ``ASAP7: A 7-nm finFET predictive process design kit,'' \emph{Microelectron. J.}, vol.~53, pp.~105--115, Jul.~2016.
+
+\bibitem{lu2015eplace}
+J.~Lu \emph{et al.}, ``ePlace: Electrostatics-based placement using fast Fourier transform and Nesterov's method,'' \emph{ACM Trans. Design Autom. Electron. Syst.}, vol.~20, no.~2, Art.~17, 2015.
+
+\bibitem{gupta2017pac}
+R.~Gupta and T.~Roughgarden, ``A PAC approach to application-specific algorithm selection,'' \emph{SIAM J. Comput.}, vol.~46, no.~3, pp.~992--1017, 2017.
+
+\bibitem{rieck2019neural}
+B.~Rieck, M.~Togninalli, C.~Bock, M.~Moor, M.~Horn, T.~Gumbsch, and K.~Borgwardt, ``Neural persistence: A complexity measure for deep neural networks using algebraic topology,'' in \emph{Proc. Int. Conf. Learning Representations (ICLR)}, 2019.
+
+\bibitem{naitzat2020topology}
+G.~Naitzat, A.~Zhitnikov, and L.-H.~Lim, ``Topology of deep neural networks,'' \emph{J. Mach. Learn. Res.}, vol.~21, no.~184, pp.~1--40, 2020.
+
+\bibitem{guss2018characterizing}
+W.~H.~Guss and R.~Salakhutdinov, ``On characterizing the capacity of neural networks using algebraic topology,'' \emph{arXiv:1802.04443}, 2018.
+
+\bibitem{balcan2017learning}
+M.-F.~Balcan, V.~Nagarajan, E.~Vitercik, and C.~White, ``Learning-theoretic foundations of algorithm configuration for combinatorial partitioning problems,'' in \emph{Proc. 30th Conf. Learning Theory (COLT)}, PMLR, vol.~65, pp.~213--274, 2017.
+
+\bibitem{balcan2021much}
+M.-F.~Balcan, D.~DeBlasio, T.~Dick, C.~Kingsford, T.~Sandholm, and E.~Vitercik, ``How much data is sufficient to learn high-performing algorithms? Generalization guarantees for data-driven algorithm design,'' in \emph{Proc. 53rd Annu. ACM Symp. Theory of Computing (STOC)}, pp.~919--932, 2021.
+
+\bibitem{bengio2021machine}
+Y.~Bengio, A.~Lodi, and A.~Prouvost, ``Machine learning for combinatorial optimization: A methodological tour d'horizon,'' \emph{Eur. J. Oper. Res.}, vol.~290, no.~2, pp.~405--421, 2021.
+
+\bibitem{haussler1987epsilon}
+D.~Haussler and E.~Welzl, ``$\varepsilon$-nets and simplex range queries,'' \emph{Discrete Comput. Geom.}, vol.~2, no.~2, pp.~127--151, 1987.
+
+\bibitem{sener2018active}
+O.~Sener and S.~Savarese, ``Active learning for convolutional neural networks: A core-set approach,'' in \emph{Int. Conf. Learning Representations (ICLR)}, 2018.
+
+\bibitem{moor2020topological}
+M.~Moor, M.~Horn, B.~Rieck, and K.~Borgwardt, ``Topological autoencoders,'' in \emph{Proc. 37th Int. Conf. Machine Learning (ICML)}, PMLR, vol.~119, pp.~7045--7054, 2020.
+
+\bibitem{chen2019topological}
+C.~Chen, X.~Ni, Q.~Bai, and Y.~Wang, ``A topological regularizer for classifiers via persistent homology,'' in \emph{Proc. 22nd Int. Conf. Artif. Intell. Statist. (AISTATS)}, PMLR, vol.~89, pp.~2573--2582, 2019.
+
+\bibitem{mackay1992information}
+D.~J.~C.~MacKay, ``Information-based objective functions for active data selection,'' \emph{Neural Comput.}, vol.~4, no.~4, pp.~590--604, 1992.
+
+\bibitem{alaoui2015fast}
+A.~El~Alaoui and M.~W.~Mahoney, ``Fast randomized kernel ridge regression with statistical guarantees,'' in \emph{Adv. Neural Inf. Process. Syst. (NeurIPS)}, vol.~28, pp.~775--783, 2015.
+
+\bibitem{ash2020deep}
+J.~T.~Ash, C.~Zhang, A.~Krishnamurthy, J.~Langford, and A.~Agarwal, ``Deep batch active learning by diverse, uncertain gradient lower bounds,'' in \emph{Int. Conf. Learning Representations (ICLR)}, 2020.
+
+\bibitem{karp1980some}
+R.~M.~Karp and R.~J.~Lipton, ``Some connections between nonuniform and uniform complexity classes,'' in \emph{Proc. 12th Annu. ACM Symp. Theory of Computing (STOC)}, pp.~302--309, 1980.
+
+\bibitem{jacot2018neural}
+A.~Jacot, F.~Gabriel, and C.~Hongler, ``Neural tangent kernel: Convergence and generalization in neural networks,'' in \emph{Adv. Neural Inf. Process. Syst. (NeurIPS)}, vol.~31, pp.~8571--8580, 2018.
+
+\bibitem{golub1961chebyshev}
+G.~H.~Golub and R.~S.~Varga, ``Chebyshev semi-iterative methods, successive overrelaxation iterative methods, and second order Richardson iterative methods,'' \emph{Numer. Math.}, vol.~3, no.~1, pp.~147--156, 1961.
+
+\bibitem{edelsbrunner2010computational}
+H.~Edelsbrunner and J.~Harer, \emph{Computational Topology: An Introduction}. Providence, RI, USA: Amer. Math. Soc., 2010.
+
+\bibitem{lim2020hodge}
+L.-H.~Lim, ``Hodge Laplacians on graphs,'' \emph{SIAM Rev.}, vol.~62, no.~3, pp.~685--715, 2020.
+
+\bibitem{eckmann1944harmonische}
+B.~Eckmann, ``Harmonische Funktionen und Randwertaufgaben in einem Komplex,'' \emph{Comment. Math. Helv.}, vol.~17, no.~1, pp.~240--255, 1944.
+
+\bibitem{huangfu2018highs}
+Q.~Huangfu and J.~A.~J.~Hall, ``Parallelizing the dual revised simplex method,'' \emph{Math. Program. Comput.}, vol.~10, no.~1, pp.~119--142, 2018.
+
+\bibitem{ajayi2019openroad}
+T.~Ajayi \emph{et al.}, ``Toward an open-source digital flow: First learnings from the OpenROAD project,'' in \emph{Proc. ACM/IEEE Design Autom. Conf. (DAC)}, Art.~76, 2019.
+
+\bibitem{lin2020dreamplace}
+Y.~Lin \emph{et al.}, ``DREAMPlace: Deep learning toolkit-enabled GPU acceleration for modern VLSI placement,'' \emph{IEEE Trans. Comput.-Aided Design Integr. Circuits Syst.}, vol.~40, no.~4, pp.~748--761, Apr.~2021.
+
+\bibitem{lin2020abcdplace}
+Y.~Lin, W.~Li, J.~Gu, H.~Ren, B.~Khailany, and D.~Z.~Pan, ``ABCDPlace: Accelerated batch-based concurrent detailed placement on multithreaded CPUs and GPUs,'' \emph{IEEE Trans. Comput.-Aided Design Integr. Circuits Syst.}, vol.~39, no.~12, pp.~5083--5096, Dec.~2020.
+
+\bibitem{kahng2021tritonroute}
+A.~B.~Kahng, L.~Wang, and B.~Xu, ``TritonRoute: The open source detailed router,'' \emph{IEEE Trans. Comput.-Aided Design Integr. Circuits Syst.}, vol.~40, no.~3, pp.~547--559, Mar.~2021.
+
+\end{thebibliography}
+
+\end{document}

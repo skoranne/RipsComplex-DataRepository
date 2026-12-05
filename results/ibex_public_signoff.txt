@@ -1,0 +1,7 @@
+=== Public OpenROAD RISC-V ibex_sky130hd (16748 cells, 15896 nets, T_clk=13.000 ns, Congested-Only 2-Row Ablation) ===
+  OpenROAD (gpl+opendp)          | HPWL:  438672.9 um | GR WL:  834886.0 um | WNS:  -0.1607 ns | TNS:   -0.1607 ns | PlaceT: 30.15s
+  OpenROAD + 2-Row Greedy        | HPWL:  438615.6 um | GR WL:  834548.0 um | WNS:  -0.1399 ns | TNS:   -0.1399 ns | +2R-Greedy: 0.25s (12/152 wins)
+  OpenROAD + 2-Row Rips (k=2)    | HPWL:  438623.1 um | GR WL:  834651.0 um | WNS:  -0.1541 ns | TNS:   -0.1541 ns | +2R-Rips:   0.31s (14/152 wins)
+  DREAMPlace 4.1+ABCDPlace       | HPWL:  514687.5 um | GR WL:  969215.0 um | WNS:  -2.7919 ns | TNS: -1974.3584 ns | PlaceT: 41.37s
+  DREAMPlace+ABCD + 2-Row Greedy | HPWL:  514634.4 um | GR WL:  971409.0 um | WNS:  -2.8060 ns | TNS: -1916.5485 ns | +2R-Greedy: 0.21s (7/216 wins)
+  DREAMPlace+ABCD + 2-Row Rips   | HPWL:  514661.8 um | GR WL:  969077.0 um | WNS:  -2.9327 ns | TNS: -1989.5450 ns | +2R-Rips:   0.23s (6/215 wins)

@@ -1,0 +1,30 @@
+====================================================================================
+TOPOLOGICAL FILTRATION, HYPERPARAMETER & 5-SEED REPRODUCIBILITY SWEEPS
+====================================================================================
+
+[1. Vietoris-Rips Filtration Radius Sweep eps in {0.35, 0.55, 0.75, 0.95, 1.15, 1.35}]
+  eps = 0.35 | |E| =   95 | |T| =     67 | beta_0 = 47 | beta_1 =  0 | PureGap = 0.2611% | +PolGap = 0.0033%
+  eps = 0.55 | |E| =  236 | |T| =    311 | beta_0 = 10 | beta_1 =  0 | PureGap = 0.2603% | +PolGap = 0.0033%
+  eps = 0.75 | |E| =  426 | |T| =    865 | beta_0 =  1 | beta_1 =  6 | PureGap = 0.2494% | +PolGap = 0.0028%
+  eps = 0.95 | |E| =  767 | |T| =   2568 | beta_0 =  1 | beta_1 =  1 | PureGap = 0.2454% | +PolGap = 0.0025%
+  eps = 1.15 | |E| = 1270 | |T| =   7234 | beta_0 =  1 | beta_1 =  2 | PureGap = 0.2399% | +PolGap = 0.0027%
+  eps = 1.35 | |E| = 2010 | |T| =  17941 | beta_0 =  1 | beta_1 =  0 | PureGap = 0.2415% | +PolGap = 0.0030%
+
+[2. Core Window Radius m = 2*r_core + 1 & Branch Budget B Sweep]
+  m =  9 (r_core= 4, B=4) | PureGap = 0.1609% | +PolGap = 0.0063% | CPU Time = 3342.5 us/inst
+  m = 17 (r_core= 8, B=4) | PureGap = 0.2426% | +PolGap = 0.0074% | CPU Time = 4801.0 us/inst
+  m = 25 (r_core=12, B=4) | PureGap = 0.2693% | +PolGap = 0.0028% | CPU Time = 7081.8 us/inst
+  m = 33 (r_core=16, B=4) | PureGap = 0.1391% | +PolGap = 0.0028% | CPU Time = 7221.5 us/inst
+  B = 0 (m=25, 2^B= 1 masks) | PureGap = 0.8602% | +PolGap = 0.0162%
+  B = 2 (m=25, 2^B= 4 masks) | PureGap = 0.4446% | +PolGap = 0.0053%
+  B = 3 (m=25, 2^B= 8 masks) | PureGap = 0.3277% | +PolGap = 0.0034%
+  B = 4 (m=25, 2^B=16 masks) | PureGap = 0.2693% | +PolGap = 0.0028%
+  B = 5 (m=25, 2^B=32 masks) | PureGap = 0.2494% | +PolGap = 0.0028%
+
+[3. Multi-Seed Training Reproducibility (5 Independent Seeds 2026..2030)]
+  Seed 2026 | 0D ANN: 1.7113% | Rips Pure: 0.2494% | Rips+Pol: 0.0028%
+  Seed 2027 | 0D ANN: 1.4683% | Rips Pure: 0.1193% | Rips+Pol: 0.0020%
+  Seed 2028 | 0D ANN: 1.6371% | Rips Pure: 0.2052% | Rips+Pol: 0.0022%
+  Seed 2029 | 0D ANN: 1.8088% | Rips Pure: 0.1181% | Rips+Pol: 0.0016%
+  Seed 2030 | 0D ANN: 1.4430% | Rips Pure: 0.1574% | Rips+Pol: 0.0019%
+  5-SEED SUMMARY | 0D ANN: 1.6137% ± 0.1568% | Rips Pure: 0.1699% ± 0.0569% | Rips+Pol: 0.0021% ± 0.0005%

@@ -1,0 +1,50 @@
+[Trained Full Exact-HVP Rips ANN in 1.192s (M=1100)]
+
+[TABLE I: Multi-Scale Accuracy Across All Regimes]
+--- vlsi_gate_sizing (R=1000) ---
+  n=  50 | D+1Sw: 0.273% | D+3B: 0.059% | MS16-D3B: 0.000% | Core2: 0.593% | 0D: 2.118% | k0: 0.201% | k1: 0.066% | k2: 0.054% | k2+Pol: 0.002% (max 0.056%)
+  n= 200 | D+1Sw: 0.073% | D+3B: 0.048% | MS16-D3B: 0.004% | Core2: 0.167% | 0D: 0.886% | k0: 0.079% | k1: 0.055% | k2: 0.043% | k2+Pol: 0.009% (max 0.038%)
+  n=1000 | D+1Sw: 0.013% | D+3B: 0.010% | MS16-D3B: 0.001% | Core2: 0.046% | 0D: 0.648% | k0: 0.014% | k1: 0.006% | k2: 0.005% | k2+Pol: 0.002% (max 0.007%)
+--- stdcell_placement (R=1000) ---
+  n=  50 | D+1Sw: 0.158% | D+3B: 0.030% | MS16-D3B: 0.004% | Core2: 1.075% | 0D: 1.958% | k0: 0.325% | k1: 0.274% | k2: 0.237% | k2+Pol: 0.002% (max 0.089%)
+  n= 200 | D+1Sw: 0.054% | D+3B: 0.020% | MS16-D3B: 0.010% | Core2: 0.328% | 0D: 0.568% | k0: 0.143% | k1: 0.138% | k2: 0.124% | k2+Pol: 0.010% (max 0.077%)
+  n=1000 | D+1Sw: 0.015% | D+3B: 0.004% | MS16-D3B: 0.002% | Core2: 0.065% | 0D: 0.279% | k0: 0.049% | k1: 0.031% | k2: 0.022% | k2+Pol: 0.003% (max 0.009%)
+--- strongly_corr_R1e3 (R=1000) ---
+  n=  50 | D+1Sw: 0.047% | D+3B: 0.012% | MS16-D3B: 0.000% | Core2: 1.505% | 0D: 2.138% | k0: 0.388% | k1: 0.070% | k2: 0.048% | k2+Pol: 0.000% (max 0.000%)
+  n= 200 | D+1Sw: 0.002% | D+3B: 0.002% | MS16-D3B: 0.000% | Core2: 0.391% | 0D: 0.704% | k0: 0.058% | k1: 0.016% | k2: 0.013% | k2+Pol: 0.000% (max 0.000%)
+  n=1000 | D+1Sw: 0.000% | D+3B: 0.000% | MS16-D3B: 0.000% | Core2: 0.109% | 0D: 0.304% | k0: 0.040% | k1: 0.040% | k2: 0.040% | k2+Pol: 0.000% (max 0.000%)
+--- strongly_corr_R1e7 (R=10000000) ---
+  n=  50 | D+1Sw: 0.036% | D+3B: 0.010% | MS16-D3B: 0.000% | Core2: 0.036% | 0D: 2.310% | k0: 0.359% | k1: 0.020% | k2: 0.004% | k2+Pol: 0.000% (max 0.001%)
+  n= 200 | D+1Sw: 0.002% | D+3B: 0.002% | MS16-D3B: 0.000% | Core2: 0.002% | 0D: 0.721% | k0: 0.177% | k1: 0.144% | k2: 0.132% | k2+Pol: 0.000% (max 0.000%)
+  n=1000 | D+1Sw: 0.000% | D+3B: 0.000% | MS16-D3B: 0.000% | Core2: 0.000% | 0D: 0.345% | k0: 0.054% | k1: 0.054% | k2: 0.054% | k2+Pol: 0.000% (max 0.000%)
+--- subset_sum_R1e3 (R=1000) ---
+  n=  50 | D+1Sw: 0.010% | D+3B: 0.000% | MS16-D3B: 0.000% | Core2: 0.367% | 0D: 1.380% | k0: 0.019% | k1: 0.000% | k2: 0.000% | k2+Pol: 0.000% (max 0.000%)
+  n= 200 | D+1Sw: 0.000% | D+3B: 0.000% | MS16-D3B: 0.000% | Core2: 0.111% | 0D: 0.315% | k0: 0.000% | k1: 0.000% | k2: 0.000% | k2+Pol: 0.000% (max 0.000%)
+  n=1000 | D+1Sw: 0.000% | D+3B: 0.000% | MS16-D3B: 0.000% | Core2: 0.025% | 0D: 0.069% | k0: 0.000% | k1: 0.000% | k2: 0.000% | k2+Pol: 0.000% (max 0.000%)
+
+[TABLE II: 160-Instance Component Ablation (n=50)]
+  (a) 0D Core-Set ANN (1-Shot)                        : 1.8356%
+  (b) Exact-HVP Rips ANN (1-Shot, T=0)                : 1.7033%
+  (c) Uniform Random ANN + Homotopy (k=0)             : 0.2378%
+  (d) Centered NTK Leverage ANN + Homotopy (k=0)      : 0.2370%
+  (e) Exact-HVP Rips ANN + Homotopy (k=0 Simplicial)  : 0.1901%
+  (f) Exact-HVP Rips ANN + Homotopy (k=1 Simplicial)  : 0.1046%
+  (g) Exact-HVP Rips ANN + Homotopy (k=2 Simplicial)  : 0.0766%
+  (h) Classical Dantzig + 1-Swap                      : 0.1049%
+  (i) Classical Dantzig + 3-Body (1-Start)            : 0.0331%
+  (j) Classical Multi-Start-16 Dantzig + 3-Body (2^B) : 0.0044%
+  (k) Exact-HVP Rips (k=2) + 3-Body Polish (2^B)      : 0.0027%
+
+[FIG 3(a): Learnability Curve vs M in {300, 500, 700, 900, 1100}]
+  M= 300 | 0D: 2.047% | Rand(k0): 0.356% | Rips(k0): 0.354% | Rips-Hodge(k2): 0.143%
+  M= 500 | 0D: 3.163% | Rand(k0): 0.360% | Rips(k0): 0.367% | Rips-Hodge(k2): 0.203%
+  M= 700 | 0D: 1.914% | Rand(k0): 0.341% | Rips(k0): 0.299% | Rips-Hodge(k2): 0.168%
+  M= 900 | 0D: 1.834% | Rand(k0): 0.311% | Rips(k0): 0.284% | Rips-Hodge(k2): 0.159%
+  M=1100 | 0D: 2.336% | Rand(k0): 0.320% | Rips(k0): 0.284% | Rips-Hodge(k2): 0.157%
+
+[FIG 3(b): Linear O(M) Training Scaling Across n_train in {25, 50, 100, 150, 200}]
+  n_train= 25 (M= 550) | Total Train Time = 0.933s
+  n_train= 50 (M=1100) | Total Train Time = 1.004s
+  n_train=100 (M=2200) | Total Train Time = 1.558s
+  n_train=150 (M=3300) | Total Train Time = 2.610s
+  n_train=200 (M=4400) | Total Train Time = 4.264s

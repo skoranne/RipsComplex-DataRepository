@@ -1,0 +1,36 @@
+=====================================================================================================
+HEAD-TO-HEAD PLACEMENT + TRITONROUTE + OPENRCX SPEF + OPENSTA SIGNOFF BENCHMARK
+  Comparing: OpenROAD (gpl+opendp) vs GPU DREAMPlace 4.1 + ABCDPlace vs + Rips-Homotopy (k=2)
+=====================================================================================================
+
+/usr/local/lib/python3.12/dist-packages/torch/cuda/__init__.py:63: FutureWarning: The pynvml package is deprecated. Please install nvidia-ml-py instead. If you did not install pynvml directly, please report this to the maintainers of the package that installed pynvml for you.
+  import pynvml  # type: ignore[import]
+=== Design: BitonicSort4 (T_clk = 3.00 ns) ===
+  OpenROAD (gpl+opendp)      | HPWL:   13607.6 um | Routed WL:   13880.6 um | WNS: -4.2581 ns | TNS: -173.6134 ns | DRC:  0 | Pwr: 1.83 mW | PlaceT: 2.10s
+  OpenROAD + Rips (k=2)      | HPWL:   13598.4 um | Routed WL:   13980.7 um | WNS: -4.2640 ns | TNS: -172.6816 ns | DRC:  0 | Pwr: 1.83 mW | +RipsT: 0.08s (1/11 wins)
+  DREAMPlace 4.1+ABCDPlace   | HPWL:   13348.2 um | Routed WL:   13629.7 um | WNS: -12.0734 ns | TNS: -579.0909 ns | DRC:  0 | Pwr: 1.89 mW | PlaceT: 4.12s
+  DREAMPlace+ABCD + Rips(k=2) | HPWL:   13341.0 um | Routed WL:   13847.1 um | WNS: -12.0788 ns | TNS: -578.8775 ns | DRC:  0 | Pwr: 1.89 mW | +RipsT: 0.01s (3/2 wins)
+
+/usr/local/lib/python3.12/dist-packages/torch/cuda/__init__.py:63: FutureWarning: The pynvml package is deprecated. Please install nvidia-ml-py instead. If you did not install pynvml directly, please report this to the maintainers of the package that installed pynvml for you.
+  import pynvml  # type: ignore[import]
+=== Design: FIR4Tap (T_clk = 3.00 ns) ===
+  OpenROAD (gpl+opendp)      | HPWL:    8104.3 um | Routed WL:    8929.1 um | WNS: -2.8421 ns | TNS:  -56.6410 ns | DRC:  0 | Pwr: 7.89 mW | PlaceT: 3.56s
+  OpenROAD + Rips (k=2)      | HPWL:    8095.7 um | Routed WL:    8890.6 um | WNS: -2.8380 ns | TNS:  -56.6527 ns | DRC:  0 | Pwr: 7.90 mW | +RipsT: 0.02s (3/15 wins)
+  DREAMPlace 4.1+ABCDPlace   | HPWL:    8705.4 um | Routed WL:    9332.4 um | WNS: -2.8689 ns | TNS:  -56.7865 ns | DRC:  0 | Pwr: 7.89 mW | PlaceT: 4.11s
+  DREAMPlace+ABCD + Rips(k=2) | HPWL:    8642.1 um | Routed WL:    9409.6 um | WNS: -2.8600 ns | TNS:  -56.4840 ns | DRC:  0 | Pwr: 7.89 mW | +RipsT: 0.01s (15/11 wins)
+
+/usr/local/lib/python3.12/dist-packages/torch/cuda/__init__.py:63: FutureWarning: The pynvml package is deprecated. Please install nvidia-ml-py instead. If you did not install pynvml directly, please report this to the maintainers of the package that installed pynvml for you.
+  import pynvml  # type: ignore[import]
+=== Design: FFTButterflyCh3 (T_clk = 4.50 ns) ===
+  OpenROAD (gpl+opendp)      | HPWL:   50961.8 um | Routed WL:   63954.1 um | WNS: -5.2253 ns | TNS: -138.0227 ns | DRC:  0 | Pwr: 58.80 mW | PlaceT: 3.77s
+  OpenROAD + Rips (k=2)      | HPWL:   50866.7 um | Routed WL:   63655.2 um | WNS: -5.2184 ns | TNS: -137.2691 ns | DRC:  0 | Pwr: 58.80 mW | +RipsT: 0.05s (17/57 wins)
+  DREAMPlace 4.1+ABCDPlace   | HPWL:   49777.1 um | Routed WL:   60997.3 um | WNS: -3.3780 ns | TNS:  -61.6764 ns | DRC:  0 | Pwr: 59.30 mW | PlaceT: 3.09s
+  DREAMPlace+ABCD + Rips(k=2) | HPWL:   49554.3 um | Routed WL:   60618.6 um | WNS: -3.3755 ns | TNS:  -61.5517 ns | DRC:  0 | Pwr: 59.20 mW | +RipsT: 0.06s (51/58 wins)
+
+/usr/local/lib/python3.12/dist-packages/torch/cuda/__init__.py:63: FutureWarning: The pynvml package is deprecated. Please install nvidia-ml-py instead. If you did not install pynvml directly, please report this to the maintainers of the package that installed pynvml for you.
+  import pynvml  # type: ignore[import]
+=== Design: ai_mac_relu_stage (T_clk = 5.00 ns) ===
+  OpenROAD (gpl+opendp)      | HPWL:  119668.2 um | Routed WL:  132838.8 um | WNS: -4.2088 ns | TNS:  -49.9127 ns | DRC:  0 | Pwr: 134.00 mW | PlaceT: 6.80s
+  OpenROAD + Rips (k=2)      | HPWL:  119507.6 um | Routed WL:  133039.5 um | WNS: -4.1824 ns | TNS:  -49.3628 ns | DRC:  0 | Pwr: 134.00 mW | +RipsT: 0.14s (53/99 wins)
+  DREAMPlace 4.1+ABCDPlace   | HPWL:  120347.8 um | Routed WL:  133782.6 um | WNS: -4.5212 ns | TNS:  -56.8221 ns | DRC:  0 | Pwr: 134.00 mW | PlaceT: 5.20s
+  DREAMPlace+ABCD + Rips(k=2) | HPWL:  120186.9 um | Routed WL:  133759.4 um | WNS: -4.5212 ns | TNS:  -56.8221 ns | DRC:  0 | Pwr: 134.00 mW | +RipsT: 0.10s (54/109 wins)

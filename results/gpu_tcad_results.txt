@@ -1,0 +1,48 @@
+==========================================================================
+GPU Device : NVIDIA GB10 (CUDA 13.4.0, Julia 1.13.4)
+Host       : spark-bc08 (aarch64, 4 CPU threads)
+==========================================================================
+
+=== 1. Dual-RKHS Active Synthesis & Topological Diagnostics ===
+Round 1 | Train items:  500 | Mean d_perp^2: 0.0576 | beta_0=1, beta_1=4, Pers_1=1.5000
+Round 2 | Train items:  700 | Mean d_perp^2: 0.0523 | beta_0=2, beta_1=2, Pers_1=0.9000
+Round 3 | Train items:  900 | Mean d_perp^2: 0.0352 | beta_0=2, beta_1=2, Pers_1=1.0500
+Round 4 | Train items: 1100 | Mean d_perp^2: 0.0375 | beta_0=2, beta_1=3, Pers_1=1.3500
+0D Core-Set Diagnostics: (beta_0, beta_1)=(1, 0), Pers_1=0.6000, unshifted d_perp^2=0.0334
+Rips-Homotopy Diagnostics: (beta_0, beta_1)=(2, 3), Pers_1=1.3500, active peak d_perp^2=0.0576 (mean 0.0456)
+
+=== 2. Multi-Scale Optimality Gap Table (n = 50, 200, 1000; 40 instances/regime) ===
+--- Regime: vlsi_gate_sizing ---
+  n=  50 | Greedy: 0.216%/0.685% | Core(r=2): 0.669%/3.726% | 0D: 1.990%/5.068% | RandH: 0.396%/1.628% | k0: 0.213%/1.320% | k1: 0.051%/0.343% | k2(Hodge): 0.004%/0.055%
+  n= 200 | Greedy: 0.075%/0.169% | Core(r=2): 0.238%/0.787% | 0D: 0.920%/1.542% | RandH: 0.100%/0.499% | k0: 0.059%/0.396% | k1: 0.019%/0.056% | k2(Hodge): 0.007%/0.029%
+  n=1000 | Greedy: 0.013%/0.028% | Core(r=2): 0.041%/0.141% | 0D: 0.611%/0.734% | RandH: 0.016%/0.107% | k0: 0.015%/0.122% | k1: 0.002%/0.010% | k2(Hodge): 0.002%/0.008%
+--- Regime: stdcell_placement ---
+  n=  50 | Greedy: 0.122%/0.721% | Core(r=2): 1.071%/4.519% | 0D: 1.901%/4.822% | RandH: 0.488%/1.980% | k0: 0.416%/1.995% | k1: 0.069%/0.559% | k2(Hodge): 0.009%/0.149%
+  n= 200 | Greedy: 0.052%/0.322% | Core(r=2): 0.402%/1.179% | 0D: 0.656%/1.866% | RandH: 0.170%/0.937% | k0: 0.171%/1.072% | k1: 0.068%/0.385% | k2(Hodge): 0.030%/0.112%
+  n=1000 | Greedy: 0.011%/0.059% | Core(r=2): 0.053%/0.235% | 0D: 0.271%/0.520% | RandH: 0.032%/0.163% | k0: 0.040%/0.186% | k1: 0.007%/0.045% | k2(Hodge): 0.004%/0.020%
+--- Regime: strongly_corr ---
+  n=  50 | Greedy: 0.034%/0.179% | Core(r=2): 1.368%/3.876% | 0D: 1.849%/4.763% | RandH: 0.406%/1.742% | k0: 0.577%/3.027% | k1: 0.005%/0.081% | k2(Hodge): 0.001%/0.019%
+  n= 200 | Greedy: 0.002%/0.015% | Core(r=2): 0.535%/1.069% | 0D: 1.072%/1.774% | RandH: 0.325%/0.825% | k0: 0.385%/0.964% | k1: 0.008%/0.159% | k2(Hodge): 0.008%/0.159%
+  n=1000 | Greedy: 0.000%/0.000% | Core(r=2): 0.114%/0.214% | 0D: 0.696%/0.969% | RandH: 0.102%/0.208% | k0: 0.102%/0.208% | k1: 0.001%/0.031% | k2(Hodge): 0.002%/0.031%
+--- Regime: subset_sum ---
+  n=  50 | Greedy: 0.015%/0.051% | Core(r=2): 0.567%/1.772% | 0D: 1.215%/3.220% | RandH: 0.144%/0.838% | k0: 0.011%/0.123% | k1: 0.000%/0.008% | k2(Hodge): 0.000%/0.000%
+  n= 200 | Greedy: 0.000%/0.000% | Core(r=2): 0.092%/0.512% | 0D: 0.369%/0.786% | RandH: 0.026%/0.159% | k0: 0.000%/0.004% | k1: 0.000%/0.000% | k2(Hodge): 0.000%/0.000%
+  n=1000 | Greedy: 0.000%/0.000% | Core(r=2): 0.031%/0.134% | 0D: 0.066%/0.145% | RandH: 0.004%/0.024% | k0: 0.000%/0.000% | k1: 0.000%/0.000% | k2(Hodge): 0.000%/0.000%
+
+=== 3. CPU vs NVIDIA GB10 GPU Batched Throughput & Standard Cell Global Placement (batch = 256) ===
+n= 200 (16x16=256 windows,  51200 total stdcells):
+  Exact Bellman DP (CPU 1T)      :    467.17 us/window
+  Pisinger Core DP r=8 (CPU 1T)  :     53.22 us/window
+  0D Core-Set ANN (NVIDIA GB10)  :      4.66 us/window
+  Rips-Homotopy k=2 (NVIDIA GB10):     27.82 us/window (16.8x speedup vs Exact DP)
+  GPU Tensor Placement Quality   : HPWL=3034375.5 / 3035725.0 | Mean Gap=0.0445% | Overflows=0/256
+  Exact Hodge Placement Quality  : HPWL=3034883.0 / 3035725.0 | Mean Gap=0.0277% | Overflows=0/256
+
+n=1000 (16x16=256 windows, 256000 total stdcells):
+  Exact Bellman DP (CPU 1T)      :  11400.30 us/window
+  Pisinger Core DP r=8 (CPU 1T)  :    626.62 us/window
+  0D Core-Set ANN (NVIDIA GB10)  :     16.37 us/window
+  Rips-Homotopy k=2 (NVIDIA GB10):     28.69 us/window (397.4x speedup vs Exact DP)
+  GPU Tensor Placement Quality   : HPWL=15203246.0 / 15204526.0 | Mean Gap=0.0084% | Overflows=0/256
+  Exact Hodge Placement Quality  : HPWL=15203785.5 / 15204526.0 | Mean Gap=0.0049% | Overflows=0/256
+

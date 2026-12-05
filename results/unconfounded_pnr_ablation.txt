@@ -1,0 +1,18 @@
+=== FFTButterflyCh3 Congested-Only 2-Row Subwindow HPWL Isolation ===
+  OpenROAD:        init= 50895.4 -> +2R-Greedy= 50857.4 (5/25 wins) -> +2R-Rips= 50870.0 (2/26 wins)
+  DREAMPlace+ABCD: init= 50090.0 -> +2R-Greedy= 50082.2 (1/17 wins) -> +2R-Rips= 50083.6 (1/17 wins)
+
+=== ai_mac_relu_stage Congested-Only 2-Row Subwindow HPWL Isolation ===
+  OpenROAD:        init=120520.9 -> +2R-Greedy=120511.0 (2/44 wins) -> +2R-Rips=120520.9 (0/44 wins)
+  DREAMPlace+ABCD: init=121253.1 -> +2R-Greedy=121248.5 (1/23 wins) -> +2R-Rips=121253.1 (0/23 wins)
+
+/usr/local/lib/python3.12/dist-packages/torch/cuda/__init__.py:63: FutureWarning: The pynvml package is deprecated. Please install nvidia-ml-py instead. If you did not install pynvml directly, please report this to the maintainers of the package that installed pynvml for you.
+  import pynvml  # type: ignore[import]
+=== Buffered kaporin_defence_tdma_axi_top (35840 cells, 35771 nets, T_clk=8.00 ns, Congested-Only 2-Row Ablation) ===
+  OpenROAD (gpl+opendp)          | HPWL:  908346.5 um | GR WL: 1674954.0 um | WNS: -133.7810 ns | TNS: -849.3639 ns | PlaceT: 125.74s
+  OpenROAD + 2-Row Greedy        | HPWL:  907862.0 um | GR WL: 1672739.0 um | WNS: -133.8143 ns | TNS: -849.2222 ns | +2R-Greedy: 0.46s (24/208 wins)
+  OpenROAD + 2-Row Rips (k=2)    | HPWL:  907541.5 um | GR WL: 1673001.0 um | WNS: -133.7531 ns | TNS: -848.4182 ns | +2R-Rips:   0.54s (37/206 wins)
+  DREAMPlace 4.1+ABCDPlace       | HPWL:  730047.7 um | GR WL: 1308281.0 um | WNS: -151.9132 ns | TNS: -970.6104 ns | PlaceT: 4.79s
+  DREAMPlace+ABCD + 2-Row Greedy | HPWL:  730052.9 um | GR WL: 1308143.0 um | WNS: -151.9291 ns | TNS: -970.8265 ns | +2R-Greedy: 0.39s (1/191 wins)
+  DREAMPlace+ABCD + 2-Row Rips   | HPWL:  730055.5 um | GR WL: 1308143.0 um | WNS: -151.9291 ns | TNS: -970.8221 ns | +2R-Rips:   0.46s (3/191 wins)
+
