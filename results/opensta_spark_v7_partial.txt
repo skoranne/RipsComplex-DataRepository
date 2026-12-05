@@ -1,0 +1,35 @@
+==========================================================================================
+REAL SKYWATER-130 STAGE-INDEPENDENT 3-ROUND TRUST-REGION GATE SIZING (OpenROAD + OpenSTA)
+==========================================================================================
+
+--- Design: GCD16 | IndepGates G1=3 | T_clk=3.8127 ns | Budget=489 nW/round | Base WNS=-1.0754 ns, TNS=-16.8687 ns, Pwr=2.560 mW ---
+  TILOS_Greedy   | OpenSTA WNS:  -0.7111 ns (+364.3 ps) | OpenSTA TNS:  -11.0405 ns (  +5.83 ns) | Power: 2.560 mW | MeanTRGap: 0.000%
+  Core2_DP       | OpenSTA WNS:  -0.7111 ns (+364.3 ps) | OpenSTA TNS:  -11.0405 ns (  +5.83 ns) | Power: 2.560 mW | MeanTRGap: 0.000%
+  ANN_0D         | OpenSTA WNS:  -0.7111 ns (+364.3 ps) | OpenSTA TNS:  -11.0405 ns (  +5.83 ns) | Power: 2.560 mW | MeanTRGap: 0.000%
+  Rips_k2        | OpenSTA WNS:  -0.7111 ns (+364.3 ps) | OpenSTA TNS:  -11.0405 ns (  +5.83 ns) | Power: 2.560 mW | MeanTRGap: 0.000%
+  Exact_MILP     | OpenSTA WNS:  -0.7111 ns (+364.3 ps) | OpenSTA TNS:  -11.0405 ns (  +5.83 ns) | Power: 2.560 mW | MeanTRGap: 0.000%
+
+--- Design: BitonicSort4 | IndepGates G1=52 | T_clk=10.1749 ns | Budget=5180 nW/round | Base WNS=-3.4874 ns, TNS=-102.8089 ns, Pwr=0.562 mW ---
+  TILOS_Greedy   | OpenSTA WNS:  -2.4170 ns (+1070.4 ps) | OpenSTA TNS:  -70.6984 ns ( +32.11 ns) | Power: 0.569 mW | MeanTRGap: 0.195%
+  Core2_DP       | OpenSTA WNS:  -2.3710 ns (+1116.4 ps) | OpenSTA TNS:  -69.3183 ns ( +33.49 ns) | Power: 0.569 mW | MeanTRGap: 1.678%
+  ANN_0D         | OpenSTA WNS:  -2.4170 ns (+1070.4 ps) | OpenSTA TNS:  -70.6984 ns ( +32.11 ns) | Power: 0.569 mW | MeanTRGap: 1.205%
+  Rips_k2        | OpenSTA WNS:  -2.4170 ns (+1070.4 ps) | OpenSTA TNS:  -70.6984 ns ( +32.11 ns) | Power: 0.569 mW | MeanTRGap: 0.000%
+  Exact_MILP     | OpenSTA WNS:  -2.4170 ns (+1070.4 ps) | OpenSTA TNS:  -70.6984 ns ( +32.11 ns) | Power: 0.569 mW | MeanTRGap: 0.000%
+
+--- Design: FIR4Tap | IndepGates G1=88 | T_clk=4.3197 ns | Budget=94335 nW/round | Base WNS=-1.2343 ns, TNS=-21.1682 ns, Pwr=5.610 mW ---
+  TILOS_Greedy   | OpenSTA WNS:  -1.2343 ns (  +0.0 ps) | OpenSTA TNS:  -21.1682 ns (  +0.00 ns) | Power: 5.610 mW | MeanTRGap: 0.127%
+  Core2_DP       | OpenSTA WNS:  -1.2343 ns (  +0.0 ps) | OpenSTA TNS:  -21.1682 ns (  +0.00 ns) | Power: 5.610 mW | MeanTRGap: 0.053%
+  ANN_0D         | OpenSTA WNS:  -1.2343 ns (  +0.0 ps) | OpenSTA TNS:  -21.1682 ns (  +0.00 ns) | Power: 5.610 mW | MeanTRGap: 0.271%
+  Rips_k2        | OpenSTA WNS:  -1.2343 ns (  +0.0 ps) | OpenSTA TNS:  -21.1682 ns (  +0.00 ns) | Power: 5.610 mW | MeanTRGap: 0.000%
+  Exact_MILP     | OpenSTA WNS:  -1.2343 ns (  +0.0 ps) | OpenSTA TNS:  -21.1682 ns (  +0.00 ns) | Power: 5.610 mW | MeanTRGap: 0.000%
+
+--- Design: sad_sr_fused_pixel | IndepGates G1=25 | T_clk=3.6718 ns | Budget=10679 nW/round | Base WNS=-1.0192 ns, TNS=-5.4413 ns, Pwr=1.570 mW ---
+  TILOS_Greedy   | OpenSTA WNS:  -1.0192 ns (  +0.0 ps) | OpenSTA TNS:   -5.4413 ns (  +0.00 ns) | Power: 1.570 mW | MeanTRGap: 2.713%
+  Core2_DP       | OpenSTA WNS:  -1.0192 ns (  +0.0 ps) | OpenSTA TNS:   -5.4413 ns (  +0.00 ns) | Power: 1.570 mW | MeanTRGap: 0.000%
+  ANN_0D         | OpenSTA WNS:  -1.0192 ns (  +0.0 ps) | OpenSTA TNS:   -5.4413 ns (  +0.00 ns) | Power: 1.570 mW | MeanTRGap: 2.713%
+  Rips_k2        | OpenSTA WNS:  -1.0192 ns (  +0.0 ps) | OpenSTA TNS:   -5.4413 ns (  +0.00 ns) | Power: 1.570 mW | MeanTRGap: 0.000%
+  Exact_MILP     | OpenSTA WNS:  -1.0192 ns (  +0.0 ps) | OpenSTA TNS:   -5.4413 ns (  +0.00 ns) | Power: 1.570 mW | MeanTRGap: 0.000%
+
+--- Design: FFTButterflyCh3 | IndepGates G1=90 | T_clk=6.2062 ns | Budget=494142 nW/round | Base WNS=-1.9711 ns, TNS=-19.8058 ns, Pwr=47.700 mW ---
+  TILOS_Greedy   | OpenSTA WNS:  -1.8413 ns (+129.8 ps) | OpenSTA TNS:  -16.6510 ns (  +3.15 ns) | Power: 48.000 mW | MeanTRGap: 0.316%
+  Core2_DP       | OpenSTA WNS:  -1.8413 ns (+129.8 ps) | OpenSTA TNS:  -17.4980 ns (  +2.31 ns) | Power: 47.800 mW | MeanTRGap: 0.000%

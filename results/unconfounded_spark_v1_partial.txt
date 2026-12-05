@@ -1,0 +1,39 @@
+=== FFTButterflyCh3 Congested-Only 2-Row Subwindow HPWL Isolation ===
+  OpenROAD:        init= 50895.4 -> +2R-Greedy= 50847.5 (5/25 wins) -> +2R-Rips= 50854.0 (4/26 wins)
+  DREAMPlace+ABCD: init= 50090.0 -> +2R-Greedy= 50082.2 (1/17 wins) -> +2R-Rips= 50083.6 (1/17 wins)
+
+=== ai_mac_relu_stage Congested-Only 2-Row Subwindow HPWL Isolation ===
+  OpenROAD:        init=120520.9 -> +2R-Greedy=120511.0 (2/44 wins) -> +2R-Rips=120505.8 (3/44 wins)
+  DREAMPlace+ABCD: init=121253.1 -> +2R-Greedy=121248.5 (1/23 wins) -> +2R-Rips=121249.3 (1/23 wins)
+
+ERROR: LoadError: IOError: rm("/tmp/rips_kap_buffered/dp_out/init_buf"): directory not empty (ENOTEMPTY)
+Stacktrace:
+  [1] _uv_error(prefix::String, c::Int32)
+    @ Base ./libuv.jl:114
+  [2] uv_error
+    @ ./libuv.jl:113 [inlined]
+  [3] rm(path::String; force::Bool, recursive::Bool, allow_delayed_delete::Bool)
+    @ Base.Filesystem ./file.jl:317
+  [4] rm
+    @ ./file.jl:281 [inlined]
+  [5] rm(path::String; force::Bool, recursive::Bool, allow_delayed_delete::Bool)
+    @ Base.Filesystem ./file.jl:303
+  [6] rm
+    @ ./file.jl:281 [inlined]
+  [7] rm(path::String; force::Bool, recursive::Bool, allow_delayed_delete::Bool)
+    @ Base.Filesystem ./file.jl:303
+  [8] rm
+    @ ./file.jl:281 [inlined]
+  [9] run_buffered_kaporin_ablation(net_rips::RipsOrthogonalNet, lef_widths::Dict{String, Int64})
+    @ Main ~/RipsComplex_exp/unconfounded_pnr_ablation.jl:207
+ [10] main_ablation()
+    @ Main ~/RipsComplex_exp/unconfounded_pnr_ablation.jl:372
+ [11] top-level scope
+    @ ~/RipsComplex_exp/unconfounded_pnr_ablation.jl:375
+ [12] include(mod::Module, _path::String)
+    @ Base ./Base.jl:309
+ [13] exec_options(opts::Base.JLOptions)
+    @ Base ./client.jl:344
+ [14] _start()
+    @ Base ./client.jl:577
+in expression starting at /home/skoranne/RipsComplex_exp/unconfounded_pnr_ablation.jl:375
