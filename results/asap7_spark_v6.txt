@@ -1,0 +1,25 @@
+===================================================================================================
+4-ROUND STAGE-INDEPENDENT POST-SPEF 7nm FinFET (ASAP7 RVT->LVT->SLVT) BENCHMARK (OpenROAD+OpenSTA)
+===================================================================================================
+
+--- GCD16_7nm (329 cells, R1 IndepGates=7, T_clk=180 ps, Budget=2281 pW/round x 3 rounds) | Base RVT: WNS=-556.95 ps, TNS=-17551.02 ps, Leak=13.4 nW ---
+  TILOS_Greedy   | Post-SPEF WNS:  -556.93 ps (  +0.0 ps) | Post-SPEF TNS:  -17529.63 ps (   +21.4 ps) | Leak:    18.5 nW | MeanGap: 0.000%
+  Core2_DP       | Post-SPEF WNS:  -556.93 ps (  +0.0 ps) | Post-SPEF TNS:  -17529.63 ps (   +21.4 ps) | Leak:    18.5 nW | MeanGap: 0.000%
+  ANN_0D         | Post-SPEF WNS:  -556.93 ps (  +0.0 ps) | Post-SPEF TNS:  -17530.12 ps (   +20.9 ps) | Leak:    18.4 nW | MeanGap: 3.326%
+  Rips_k2        | Post-SPEF WNS:  -556.93 ps (  +0.0 ps) | Post-SPEF TNS:  -17529.63 ps (   +21.4 ps) | Leak:    18.5 nW | MeanGap: 0.000%
+  Exact_MILP     | Post-SPEF WNS:  -556.93 ps (  +0.0 ps) | Post-SPEF TNS:  -17529.63 ps (   +21.4 ps) | Leak:    18.5 nW | MeanGap: 0.000%
+
+--- ai_mac_relu_7nm (5631 cells, R1 IndepGates=15, T_clk=450 ps, Budget=13453 pW/round x 3 rounds) | Base RVT: WNS=-778.11 ps, TNS=-15025.71 ps, Leak=350.0 nW ---
+  TILOS_Greedy   | Post-SPEF WNS:  -771.60 ps (  +6.5 ps) | Post-SPEF TNS:  -14924.77 ps (  +100.9 ps) | Leak:   385.0 nW | MeanGap: 3.805%
+  Core2_DP       | Post-SPEF WNS:  -771.60 ps (  +6.5 ps) | Post-SPEF TNS:  -14930.97 ps (   +94.7 ps) | Leak:   384.0 nW | MeanGap: 0.476%
+  ANN_0D         | Post-SPEF WNS:  -771.60 ps (  +6.5 ps) | Post-SPEF TNS:  -14924.77 ps (  +100.9 ps) | Leak:   385.0 nW | MeanGap: 3.805%
+  Rips_k2        | Post-SPEF WNS:  -771.60 ps (  +6.5 ps) | Post-SPEF TNS:  -14924.77 ps (  +100.9 ps) | Leak:   385.0 nW | MeanGap: 0.000%
+  Exact_MILP     | Post-SPEF WNS:  -771.60 ps (  +6.5 ps) | Post-SPEF TNS:  -14924.77 ps (  +100.9 ps) | Leak:   385.0 nW | MeanGap: 0.000%
+
+--- SRImageProc1M_7nm (36300 cells, R1 IndepGates=37, T_clk=750 ps, Budget=20393 pW/round x 3 rounds) | Base RVT: WNS=-1366.47 ps, TNS=-9455.99 ps, Leak=2270.0 nW ---
+  TILOS_Greedy   | Post-SPEF WNS: -1229.18 ps (+137.3 ps) | Post-SPEF TNS:   -8454.05 ps ( +1001.9 ps) | Leak:  2330.0 nW | MeanGap: 0.202%
+  Core2_DP       | Post-SPEF WNS: -1229.18 ps (+137.3 ps) | Post-SPEF TNS:   -8453.95 ps ( +1002.0 ps) | Leak:  2330.0 nW | MeanGap: 2.916%
+  ANN_0D         | Post-SPEF WNS: -1229.18 ps (+137.3 ps) | Post-SPEF TNS:   -8454.05 ps ( +1001.9 ps) | Leak:  2330.0 nW | MeanGap: 0.202%
+  Rips_k2        | Post-SPEF WNS: -1229.18 ps (+137.3 ps) | Post-SPEF TNS:   -8454.05 ps ( +1001.9 ps) | Leak:  2330.0 nW | MeanGap: 0.000%
+  Exact_MILP     | Post-SPEF WNS: -1229.18 ps (+137.3 ps) | Post-SPEF TNS:   -8454.05 ps ( +1001.9 ps) | Leak:  2330.0 nW | MeanGap: 0.000%
+
