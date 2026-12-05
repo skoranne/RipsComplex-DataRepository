@@ -1,0 +1,5 @@
+=== Design: kaporin_defence_tdma_axi_top (35735 insts, 35666 nets, T_clk = 8.00 ns) ===
+  OpenROAD (gpl+opendp)      | HPWL:   914693.0 um | GR WL:  1683758.0 um | WNS: -134.3639 ns | TNS:  -861.9227 ns | Legal: OK | Pwr: 1670.00 mW | PlaceT: 123.40s
+  OpenROAD + Rips (k=2)      | HPWL:   912549.5 um | GR WL:  1680564.0 um | WNS: -134.3318 ns | TNS:  -862.2284 ns | Legal: OK | Pwr: 1670.00 mW | +RipsT: 0.89s (95/569 wins)
+  DREAMPlace 4.1+ABCDPlace   | HPWL:   719312.0 um | GR WL:  1289499.0 um | WNS: -152.0479 ns | TNS:  -970.6113 ns | Legal: OK | Pwr: 1040.00 mW | PlaceT: 4.13s
+  DREAMPlace+ABCD + Rips(k=2) | HPWL:   719282.4 um | GR WL:  1288644.0 um | WNS: -152.0479 ns | TNS:  -970.7454 ns | Legal: OK | Pwr: 1030.00 mW | +RipsT: 1.01s (19/788 wins)

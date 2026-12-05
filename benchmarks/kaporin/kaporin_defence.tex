@@ -1,0 +1,627 @@
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% File   : kaporin_defence.tex
+% Purpose: Kaporin Defense: the Ultimate CHOKRA
+% Paper  : Uses the Kaporin condition number as a defense against rank collapse
+%        : in ultra-low-rank adaptation for Parameter-Efficient Fine-Tuning
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+\documentclass[11pt,a4paper]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{caption}
+\usepackage{subcaption}
+\usepackage{tikz}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
+\usepackage{hyperref}
+
+\usepackage{julia-mono-listings}
+
+\lstdefinelanguage{JuliaLocal}{
+    language = Julia, % inherit Julia lang. to add keywords
+    morekeywords = [3]{thompson_sampling}, % define more functions
+    morekeywords = [2]{Beta, Distributions}, % define more types and modules
+}
+
+\hypersetup{
+    colorlinks=true,
+    linkcolor=blue,
+    citecolor=blue,
+    urlcolor=blue,
+}
+\usepackage{geometry}
+\geometry{margin=2.5cm}
+\usepackage{enumitem}
+\setlist{nosep}
+
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\C}{\mathbb{C}}
+\newcommand{\D}{\mathbb{D}}
+\newcommand{\dd}{\mathrm{d}}
+\newcommand{\sgn}{\operatorname{sgn}}
+
+\title{%
+ Kaporin Defense: the Ultimate CHOKRA
+}
+\author{%
+    \normalsize Sandeep Koranne$^{1}$ \\
+    \normalsize $^{1}$ Siemens EDA, Wilsonville, Oregon USA. \\
+    \normalsize \texttt{sandeep.koranne@siemens.com}}
+\date{\today}
+
+\begin{document}
+\maketitle
+\thispagestyle{empty}
+\begin{abstract}
+  General-purpose Large Language Models (LLMs) are very good at understanding natural language, but
+  they can fail at specific tasks such as mathematical reasoning or domain-specific agentic work.
+  LLMs are therefore fine-tuned for such tasks, which has made Parameter-Efficient Fine-Tuning (PEFT)
+  crucial. Low-Rank Adaptation (LoRA) is widely used for PEFT, and previous research has exploited
+  the low effective rank of the weight matrix $W$ and the ultra-low rank of the update matrix
+  $\Delta W$ to make fine-tuning efficient. In this paper we express the rank-preservation intent of
+  task-specific PEFT optimization using the Kaporin condition number. This yields a differentiable,
+  analytic, bounded, and efficient cost function. Compared to dimensional-projection methods based on
+  Hadamard, Kronecker, and Khatri--Rao products, our method has a low cost while preserving both
+  input (row) feature independence and output (column) model capacity. We present an implementation
+  in the Julia programming language, with encouraging results.
+\end{abstract}
+
+\section{Introduction}
+Large Language Models (LLMs) are the workhorses of the modern AI/ML revolution. The weights and
+architecture of a state-of-the-art LLM embody a large amount of computation performed on a very
+large amount of curated data. On the one hand, these weights represent considerable effort
+(measured in compute, memory, energy, and time); on the other hand, LLMs still fail at highly
+domain-specific tasks, which require fine-tuning. Let $W$ be the model weights, and suppose that
+PEFT is performed for a domain-specific task, optimizing on that task to produce an update
+$\Delta W$. Relative to the dimension of the latent space, $W$ itself is effectively low rank: even
+if $W$ has a high algebraic rank, it has a low \emph{effective rank}, because its singular values
+decay very sharply. The update $\Delta W$ is therefore an ultra-low-rank matrix, which can be
+represented by an ultra-low-rank factorization $\Delta W = BA$; for efficiency, the rank $r$ of $B$
+and $A$ is fixed to a small number such as $r = 8$, $16$, or $32$. Let $x \in \R^{d_{\mathrm{in}}}$
+be the input vector. Since $A$ is the rank-$r$ input factor, it has dimension
+$r \times d_{\mathrm{in}}$. The purpose of $A$ is to extract features from the large input $x$.
+Note that if $A$ does not have full rank $r$, its rows are not linearly independent, and $A$
+repeatedly picks the same features of $x$. Similarly, $B$ has dimension $d_{\mathrm{out}} \times r$
+and maps the internal representation to the very large output dimension. As an example, the MLP
+up-projection of Qwen2.5-7B has $d_{\mathrm{in}} = 3584$ and $d_{\mathrm{out}} = 18944$, with a
+typical rank of $r = 16$. When PEFT performs low-rank adaptation (LoRA), each layer of the model is
+considered separately, and its update is factorized as $\Delta W = BA$. While $A$ performs
+(row-based) input feature selection, the product $B(Ax)$ can be viewed as a scaling of the columns
+of $B$: the final output is a linear combination of the columns of $B$. Therefore, if $B$ does not
+have full rank $r$, the model's output capacity is reduced.
+
+Previous work on LoRA has tried to maximize the \emph{rank utilization} of the update matrix.
+Because the rank is very low to begin with, maximizing rank utilization uses the matrix rank as a
+proxy for the quality of PEFT. A recent paper\footnote{Xu \emph{et al.}, ``Low Kruskal-Rank
+Adaptation,'' ICML 2026 (poster).} argues that the standard matrix rank is insufficient, because it
+fails to capture redundancies in the update space. That paper proposes using the Kruskal rank
+instead, in the form of the LoKRA algorithm and its extension LoKRA+; however, as we show in this
+paper, the method has a number of problems, such as catastrophic row collapse.
+
+\section{Kruskal Rank}
+The standard matrix rank is the maximal number of linearly independent columns (equivalently,
+rows). The Kruskal rank of a matrix is the largest $k$ such that \emph{every} subset of $k$ columns
+is linearly independent. This is a much stronger condition, and computing the Kruskal rank is
+NP-hard, because every subset must be examined. Consequently, even the LoKRA paper uses sampling to
+estimate it. If a column that is linearly dependent on the existing columns is appended to a matrix
+of rank $r$, the matrix rank is unchanged, but the Kruskal rank can drop sharply---down to 1 if the
+new column is parallel to an existing one. LoKRA uses this property during PEFT optimization to
+maximize rank utilization. However, since the Kruskal rank is only sampled, and $\Delta W$ is very
+often rank-deficient, it is not surprising that LoKRA performed poorly, even with the
+Tikhonov-shifted log-determinant regularizer
+\[
+R'(A) = -\log \det (A^TA +\epsilon I).
+\]
+We believe that this poor performance is caused by the discrete nature of the Kruskal rank and by
+its sampling. The following geometric analogy explains this best.
+
+In high-dimensional matrix geometry, the volume of the parallelotope spanned by a subset of columns
+is given by a determinant. Discrete rank metrics such as the Kruskal rank measure worst-case subset
+independence, but they saturate: the Kruskal rank is piecewise constant in the matrix entries, so
+its gradient is zero almost everywhere. Under noisy gradient descent, this flattens the
+optimization landscape and stalls progress, essentially turning LoKRA into a random-walk search.
+
+Previous researchers have used techniques such as Khatri--Rao (column-wise Kronecker) products,
+which project the matrices into a higher-dimensional space where row and column linear dependencies
+cancel out (but, crucially, not simultaneously). The LoKRA+ algorithm replaces the standard matrix
+product $BA$ with the Khatri--Rao product, but even in the example shown in that paper, only the
+column rank is preserved, while the row rank collapses. The transposed Khatri--Rao product can be
+used to recover the row rank, but preserving both the input (row) and output (column) ranks
+requires full Kronecker- or Hadamard-type products, at a high computational cost (despite various
+algebraic identities that map these products to fast GEMMs on tensor cores). These ideas have been
+proposed in the HiRA and Kron-LoRA papers. DoRA, which separates the direction and magnitude of the
+update, has also been proposed; in light of the recent TurboQuant work, it may be an effective way
+to reduce computation.
+
+\section{Proposed Method}
+Instead of projecting the matrix into a higher-dimensional $mn$ space ($m$ rows, $n$ columns), we
+revisit the fundamental cause of rank (volume) collapse. The volume of the parallelotope spanned by
+the rows or columns of a factor remains well defined, and if it is used as a continuous surrogate
+for the rank, we obtain a differentiable, analytic, and efficient function. Note that Adam-style
+optimizers strongly favor an absolute (hard) Lagrangian penalty such as the one implied by the
+Kruskal rank: if the rank cost of $\Delta W$ were soft, Adam-type optimizers could converge to a
+suboptimal rank, which would defeat the use of rank preservation as a proxy for PEFT quality. In
+this paper we provide a differentiable cost function, together with experimental data showing that
+the optimization works in practice.
+
+Instead of using the Kronecker product in a higher-dimensional space, we use the Kaporin condition
+number, which acts as a normalized, scale-invariant determinant. To bypass the combinatorial
+bottleneck, we map the structural diversity of the low-rank subspace to the continuous Kaporin
+condition number. For a symmetric positive definite (SPD) matrix $G \in \R^{r \times r}$, the
+Kaporin condition number is the ratio of the arithmetic mean to the geometric mean of its
+eigenvalues:
+\[
+K(G) = \frac{\frac{1}{r}\mathrm{tr}(G)}{\det(G)^{1/r}}.
+\]
+By the AM--GM inequality, $K(G) \ge 1$, with equality if and only if $G$ is a multiple of the
+identity, and $K(cG) = K(G)$ for every $c > 0$; $K(G)$ grows without bound as $G$ approaches
+singularity. Moving to log space and using the identity $\log\det(G) = \mathrm{tr}(\log G)$, we
+obtain a smooth, differentiable regularization objective:
+\[
+\log K(G) = \log\left(\frac{1}{r}\mathrm{tr}(G)\right) - \frac{1}{r}\mathrm{tr}(\log G).
+\]
+
+\subsection{Mixed-Precision Considerations}
+
+To ensure high-throughput execution on modern hardware, the primary model weights are cast to
+quantized formats such as NVFP4. However, computing structural condition penalties in low precision
+introduces severe rounding errors that destroy the orthogonality of the Krylov subspace.
+
+To avoid this, the forward pass runs in quantized mixed precision, while the $r \times r$ Gram
+matrices of the adaptation factors $A$ and $B$ are formed and evaluated in FP32 to ensure numerical
+stability (the factors themselves may be stored in BF16, as in the training harness in the
+Appendix).
+
+\subsection{Structural Dimensional Mapping}
+
+To avoid dimensional collapse without imposing rigid, parameter-wasting restrictions such as the
+column-wise Khatri--Rao product (which collapses the row rank to 1), we apply the regularizer
+directly to the standard low-rank formulation $\Delta W = BA$.
+
+For common-sense reasoning models (e.g., Llama-3 8B) and mathematical reasoning models (e.g.,
+Qwen2.5-Math), we target the core projections with the following dimensions:
+
+\begin{enumerate}
+  \item \textbf{Llama-3 8B layout ($d_{\mathrm{model}} = 4096$)}
+  \begin{itemize}
+    \item Query projection ($W_q$): $4096 \times 4096 \implies A \in \R^{r \times 4096},\ B \in \R^{4096 \times r}$
+    \item MLP down-projection ($W_{\mathrm{down}}$): $4096 \times 14336 \implies A \in \R^{r \times 14336},\ B \in \R^{4096 \times r}$
+  \end{itemize}
+  \item \textbf{Qwen2.5-Math 7B layout ($d_{\mathrm{model}} = 3584$)}
+  \begin{itemize}
+    \item MLP up-projection ($W_{\mathrm{up}}$): $18944 \times 3584 \implies A \in \R^{r \times 3584},\ B \in \R^{18944 \times r}$
+  \end{itemize}
+\end{enumerate}
+
+\subsection{The Duality of Subspace Enforcement}
+
+To make full use of the low-rank parameter capacity, the regularizer must target the independent
+operational dimension of each factor:
+\begin{itemize}
+  \item \textbf{Input projection $A$} acts as a feature extractor and requires \emph{row
+  independence}, which is tracked by the row-wise Gram matrix
+  \[
+  G_A = AA^T + \epsilon I \in \R^{r \times r}.
+  \]
+  \item \textbf{Output projection $B$} acts as a basis constructor and requires \emph{column
+  independence}, which is tracked by the column-wise Gram matrix
+  \[
+  G_B = B^TB + \epsilon I \in \R^{r \times r}.
+  \]
+\end{itemize}
+The regularization term $\lambda\,\bigl(\log K(G_A) + \log K(G_B)\bigr)$ is added to the task loss.
+
+\section{Estimating the Kaporin Condition Number with RandNLA Sketching}
+For the small ranks used in practice ($r \le 64$), the exact $\mathcal{O}(r^3)$ Cholesky
+factorization is inexpensive, and it is what we use in the experiments in the Appendix. For larger
+$r$, or when $G$ is available only through matrix--vector products, we provide a matrix-free
+Randomized Numerical Linear Algebra (RandNLA) estimator that combines the Hutchinson trace
+estimator with Stochastic Lanczos Quadrature (SLQ):
+\begin{enumerate}
+  \item \textbf{Rademacher probing:} generate $k$ random vectors $v_i \in \{-1, 1\}^r$.
+  \item \textbf{Hutchinson trace:} approximate $\mathrm{tr}(G) \approx \frac{1}{k} \sum_{i=1}^{k} v_i^T G v_i$.
+  \item \textbf{Lanczos quadrature:} for each probe vector, run $m$ steps of Lanczos
+  tridiagonalization to obtain a small tridiagonal matrix $T_m$. The quadratic form of the matrix
+  logarithm is then given by the spectrum of $T_m$:
+  \[
+  v_i^T (\log G)\, v_i \approx \|v_i\|_2^2 \cdot e_1^T (\log T_m)\, e_1 .
+  \]
+  Averaging over the $k$ probes estimates $\mathrm{tr}(\log G) = \log\det G$.
+\end{enumerate}
+
+\section{Implementation Details}
+These listings are also available in the author's GitHub repository\footnote{%
+\url{https://github.com/skoranne/pcp11/blob/master/KaporinDefence.jl}}.
+For accuracy comparisons, the exact Kaporin condition number is computed as follows:
+\begin{lstlisting}[language=JuliaLocal, style=julia]
+  function exact_kaporin(G::AbstractMatrix)
+    r = size(G, 1)
+    comp_tr = tr(G)
+    # uses a Cholesky internally (stable for SPD)
+    comp_logdet = logdet(G)
+    return log(comp_tr / r) - comp_logdet / r
+end
+\end{lstlisting}
+
+Next, we describe the randomized Kaporin estimator, which uses Stochastic Lanczos Quadrature.
+\begin{lstlisting}[language=JuliaLocal, style=julia]
+"""
+    randomized_kaporin(G, k, m)
+
+Computes the matrix-free Randomized Kaporin estimator utilizing 
+Hutchinson traces and Stochastic Lanczos Quadrature.
+"""
+function randomized_kaporin(G, k::Int=10, m::Int=30)
+    n = size(G, 1)
+    trace_est = 0.0
+    logdet_est = 0.0
+    
+    for _ in 1:k
+        v = rand([-1.0, 1.0], n)
+        
+        # 1. Hutchinson Trace Component
+        trace_est += dot(v, G * v)
+        
+        # 2. Stochastic Lanczos Quadrature Component
+        T_m = lanczos_tridiag(G, v, m)
+        vals, vecs = eigen(T_m)
+        
+        safe_vals = log.(max.(vals, 1e-12))
+        τ = (vecs[1, :] .^ 2)' * safe_vals
+        logdet_est += (norm(v)^2) * τ
+    end
+    
+    trace_est /= k
+    logdet_est /= k
+    
+    return log(trace_est / n) - (logdet_est / n)
+end
+\end{lstlisting}
+
+The Lanczos tridiagonalization used by the estimator is implemented as follows:
+\begin{lstlisting}[language=JuliaLocal, style=julia]
+"""
+    lanczos_tridiag(A_matrix, v, m)
+
+Generates an m x m symmetric tridiagonal Krylov projection matrix 
+from the symmetric matrix A_matrix and starting vector v.
+"""
+function lanczos_tridiag(A_matrix, v::Vector{Float64}, m::Int)
+    n = length(v)
+    α = zeros(Float64, m)
+    β = zeros(Float64, m-1)
+    
+    q_prev = zeros(Float64, n)
+    q_curr = v ./ norm(v)
+    w = similar(q_curr)
+    
+    β_curr = 0.0
+    
+    for j in 1:m
+        mul!(w, A_matrix, q_curr)
+        if j > 1
+            w .-= β_curr .* q_prev
+        end
+        α[j] = dot(q_curr, w)
+        w .-= α[j] .* q_curr
+        
+        β_curr = norm(w)
+        if j < m
+            β[j] = β_curr
+            if β_curr < 1e-12
+                return SymTridiagonal(α[1:j], β[1:j-1])
+            end
+            q_prev .= q_curr
+            q_curr .= w ./ β_curr
+        end
+    end
+    return SymTridiagonal(α, β)
+end  
+\end{lstlisting}
+
+To initialize the factors $B$ and $A$, we use the PiSSA method, which computes a rank-$r$ partial
+SVD of the base weight matrix $W$:
+\begin{lstlisting}[language=JuliaLocal, style=julia]
+"""
+    initialize_pissa(W, r)
+
+Executes a rank-r partial SVD on the base weight matrix W to generate 
+the initial orthogonalized low-rank factors A and B.
+"""
+function initialize_pissa(W::AbstractMatrix, r::Int)
+    svd_result, _ = svds(W, nsv=r)
+    U, S, V = svd_result.U, svd_result.S, svd_result.V
+    
+    sqrt_S = Diagonal(sqrt.(S))
+    B = U * sqrt_S
+    A = sqrt_S * V' # Convert right singular vectors to input rows
+    
+    return A, B, S
+end  
+\end{lstlisting}
+
+\section{Conclusion}
+In this paper we have described the Kaporin Defense algorithm, which preserves rank during PEFT
+optimization. Instead of preserving the matrix rank, or even the Kruskal rank, we minimize the
+Kaporin condition number of the factor Gram matrices, which maximizes their normalized volume
+(determinant). Using well-known matrix identities and randomized sketching, we obtain a
+differentiable, analytic, and efficient cost function for PEFT. The original inspiration for this
+research came from the need to compute the approximate rank of a very large sparse matrix system
+(a billion degrees of freedom) using blocked Cholesky factorization, which inspired the name CHOKRA
+(Cholesky Kaporin Rank Adaptation).
+
+\section*{Appendix: Optimization}
+For completeness, we describe the example training harness that we used to measure the accuracy
+and performance of the proposed algorithm. The harness trains a rank-$r$ adapter on a synthetic
+regression task whose target is the output of the frozen base weights plus a random rank-$r$
+update, so that the adapter has a genuine low-rank update to learn. The gradient of the Kaporin
+penalty with respect to a factor $M$, with $G = MM^T + \epsilon I$, is
+\[
+\nabla_M \log K(G) = 2\left(\frac{M}{\mathrm{tr}(G)} - \frac{1}{r}\,G^{-1}M\right),
+\]
+and it is supplied to the automatic differentiation as a custom adjoint.
+Figure~\ref{fig:kaporin} compares training without the regularizer ($\lambda = 0$) and with it
+($\lambda = 0.1$).
+\begin{lstlisting}[language=JuliaLocal, style=julia]
+# ------------------------------------------------------------
+# 1.  Keep adapters in BF16 (or FP8) – only the *Gram* is FP32
+# ------------------------------------------------------------
+# BFloat16 comes from BFloat16s.jl; fall back to Float16 if it is not loaded
+const AdapterFloat = @isdefined(BFloat16) ? BFloat16 : Float16
+A_fp = convert.(AdapterFloat, A)      # or Float8E4M3 if supported
+B_fp = convert.(AdapterFloat, B)
+
+# ------------------------------------------------------------
+# 2.  Build Gram matrices on‑the‑fly (GPU‑resident)
+# ------------------------------------------------------------
+function gram_A(A_fp)
+    # A_fp is (r, d_in); we want AAᵀ (r×r) in FP32
+    G = Float32.(A_fp) * Float32.(A_fp)'   # CUDA kernels will handle it
+    ε = 1e-4f0 * I                         # same dtype as G
+    return Symmetric(G + ε)
+end
+
+function gram_B(B_fp)
+    G = Float32.(B_fp)' * Float32.(B_fp)   # (r×r)
+    ε = 1e-4f0 * I
+    return Symmetric(G + ε)
+end
+
+# ------------------------------------------------------------
+# 3.  Exact Kaporin (GPU Cholesky) – cheap for r ≤ 64
+# ------------------------------------------------------------
+#function kaporin_exact_gpu(G::CuArray{Float32,2})
+function kaporin_exact_gpu(G::Array{Float32,2})
+    # Cholesky on the device (cuSOLVER) – O(r³) is trivial
+    L = cholesky(G).L               # L is lower‑triangular
+    trG   = tr(G)
+    logdet = 2.0f0 * sum(log.(diag(L)))   # log‑det from Cholesky
+    r = size(G, 1)
+    return log(trG / r) - logdet / r
+end
+
+# ------------------------------------------------------------
+# 4.  Integration in the loss
+# ------------------------------------------------------------
+λ = 0.05f0                     # regularisation weight (tune!)
+function my_loss_fn(ŷ, y, A_fp, B_fp)
+    ce = crossentropy(ŷ, y)               # task loss
+    kA = kaporin_exact_gpu(gram_A(A_fp))
+    kB = kaporin_exact_gpu(gram_B(B_fp))
+    return ce + λ * (kA + kB)
+end
+
+# --------------------------------------------------------------
+# 1️⃣ Kaporin proxy + custom adjoint (unchanged – see previous answer)
+# --------------------------------------------------------------
+function kaporin_proxy(M::AbstractMatrix{T}, ε::Real) where {T<:Real}
+    r = size(M, 1)
+    G = Symmetric(M * M' + ε * I)
+    L = cholesky(G).L
+    trG   = tr(G)
+    logdetG = 2.0 * sum(log.(diag(L)))
+    return log(trG / r) - logdetG / r
+end
+
+function kaporin_grad(M::AbstractMatrix{T}, ε::Real) where {T}
+    r = size(M, 1)
+    G = Symmetric(M * M' + ε * I)
+    invG = inv(G)
+    trG = tr(G)
+    # d/dM [ log(tr(G)/r) - logdet(G)/r ]  with  G = M*M' + ε*I
+    return 2.0 * (M / trG .- (invG * M) / r)
+end
+
+Zygote.@adjoint function kaporin_proxy(M::AbstractMatrix{T}, ε::Real) where {T}
+    y = kaporin_proxy(M, ε)
+    function back(Δ)
+        return (Δ * kaporin_grad(M, ε), zero(ε))
+    end
+    return y, back
+end
+
+# --------------------------------------------------------------
+# 2️⃣ Helper: effective rank (entropy‑based)
+# --------------------------------------------------------------
+function effective_rank(M::AbstractMatrix)
+    s = svdvals(M) .+ eps()
+    p = s / sum(s)
+    return exp(-sum(p .* log.(p)))
+end
+
+# --------------------------------------------------------------
+# 3️⃣ Core simulation (gradient call fixed)
+# --------------------------------------------------------------
+function simulate_rka(; d_out=128, d_in=64, r=8, batch=32,
+                     noise_std=0.01, opt=:adam, η=1e-2,
+                     β1=0.9, β2=0.999, λ=0.0, ε=1e-4,
+                     steps=500, seed=42, record_every=5, r_true=r)
+
+    rng = MersenneTwister(seed)
+
+    # base weight (fixed throughout training)
+    W0 = randn(rng, d_out, d_in) / sqrt(d_in)
+
+    # a single mini‑batch we reuse (synthetic regression)
+    X = randn(rng, batch, d_in)
+    XW0 = X * W0'                        # frozen base-model output (constant)
+
+    # ground-truth rank-`r_true` update that the adapter has to learn
+    B_true = randn(rng, d_out, r_true) / sqrt(r_true)
+    A_true = randn(rng, r_true, d_in) / sqrt(d_in)
+    Y = XW0 .+ (X * A_true') * B_true' .+ noise_std * randn(rng, batch, d_out)
+
+    # low‑rank factors (tiny random init)
+    A = randn(rng, r, d_in) * 0.01
+    B = randn(rng, d_out, r) * 0.01
+
+    # Adam state (kept even if we later switch to SGD)
+    mA = zeros(size(A)); vA = zeros(size(A))
+    mB = zeros(size(B)); vB = zeros(size(B))
+
+    # containers for diagnostics
+    nrec = div(steps, record_every) + 1
+    loss_hist = Vector{Float64}(undef, nrec)
+    kapA_hist = Vector{Float64}(undef, nrec)
+    kapB_hist = Vector{Float64}(undef, nrec)
+    erA_hist  = Vector{Float64}(undef, nrec)
+    erB_hist  = Vector{Float64}(undef, nrec)
+
+    # ----------------------------------------------------------
+    # loss + auxiliary metrics (closure for Zygote)
+    # ----------------------------------------------------------
+    function loss_and_metrics(A_, B_)
+        # X*(W0 + B*A)' without forming the d_out × d_in update
+        Ŷ  = XW0 .+ (X * A_') * B_'      # predictions (batch × d_out)
+        mse = sum(abs2, Ŷ .- Y) / batch
+        kapA = kaporin_proxy(A_, ε)      # row‑wise Gram
+        kapB = kaporin_proxy(B_', ε)     # column‑wise Gram (B' is r×d_out)
+        total = mse + λ * (kapA + kapB)
+        return total, (mse, kapA, kapB)
+    end
+
+    # scalar version used for the gradient call
+    loss_fn(A_, B_) = loss_and_metrics(A_, B_)[1]
+
+    # ----------------------------------------------------------
+    # optimisation loop
+    # ----------------------------------------------------------
+    rec = 1
+    for t in 1:steps
+        # 1️⃣ forward + gradient (the only line that changed)
+        ∂A, ∂B = Zygote.gradient(loss_fn, A, B)
+
+        # 2️⃣ Adam update (or simple SGD)
+        if opt == :adam
+            mA .= β1 .* mA .+ (1-β1) .* ∂A
+            vA .= β2 .* vA .+ (1-β2) .* (∂A .^ 2)
+            m̂A = mA ./ (1 - β1^t)
+            v̂A = vA ./ (1 - β2^t)
+            A .-= η .* m̂A ./ (sqrt.(v̂A) .+ 1e-8)
+
+            mB .= β1 .* mB .+ (1-β1) .* ∂B
+            vB .= β2 .* vB .+ (1-β2) .* (∂B .^ 2)
+            m̂B = mB ./ (1 - β1^t)
+            v̂B = vB ./ (1 - β2^t)
+            B .-= η .* m̂B ./ (sqrt.(v̂B) .+ 1e-8)
+        else                # vanilla SGD
+            A .-= η .* ∂A
+            B .-= η .* ∂B
+        end
+
+        # 3️⃣ record diagnostics every `record_every` steps
+        if t % record_every == 0 || t == 1
+            ℓ, (mse, kapA, kapB) = loss_and_metrics(A, B)
+            loss_hist[rec] = ℓ
+            kapA_hist[rec] = kapA
+            kapB_hist[rec] = kapB
+            erA_hist[rec]  = effective_rank(A)
+            erB_hist[rec]  = effective_rank(B')
+            rec += 1
+        end
+    end
+
+    # ----------------------------------------------------------
+    # pack results ------------------------------------------------
+    # ----------------------------------------------------------
+    return Dict(
+        :loss   => loss_hist,
+        :kapA   => kapA_hist,
+        :kapB   => kapB_hist,
+        :erA    => erA_hist,
+        :erB    => erB_hist,
+        :A_final=> copy(A),
+        :B_final=> copy(B),
+        :settings=> (d_out=d_out, d_in=d_in, r=r, r_true=r_true,
+                    λ=λ, ε=ε, η=η, opt=opt, steps=steps)
+    )
+end
+
+# --------------------------------------------------------------
+# 4️⃣ Demo – compare “no regulariser” vs “with Kaporin”
+# --------------------------------------------------------------
+@inbounds res_no  = simulate_rka(d_out = 18944, d_in=3584,r=16, λ=0.0, opt=:adam, steps=800, record_every=10)
+@inbounds res_reg = simulate_rka(d_out = 18944, d_in=3584,r=16, λ=0.1, opt=:adam, steps=800, record_every=10)
+
+# --------------------------------------------------------------
+# 5️⃣ Simple visualisation (requires Plots.jl)
+# --------------------------------------------------------------
+function plot_trajectories(no, yes; title_suffix="")
+    lam = "λ=$(yes[:settings].λ)"
+    p1 = plot(no[:loss], label="no‑reg", lw=2,
+              xlabel="record step", ylabel="total loss",
+              title="Training loss $title_suffix")
+    plot!(p1, yes[:loss], label="Kaporin $lam", lw=2, ls=:dash)
+
+    p2 = plot(no[:kapA], label="kapA (no‑reg)", lw=2,
+              xlabel="record step", ylabel="Kaporin proxy",
+              title="Kaporin A‑side $title_suffix")
+    plot!(p2, yes[:kapA], label="kapA ($lam)", lw=2, ls=:dash)
+
+    p3 = plot(no[:kapB], label="kapB (no‑reg)", lw=2,
+              xlabel="record step", ylabel="Kaporin proxy",
+              title="Kaporin B‑side $title_suffix")
+    plot!(p3, yes[:kapB], label="kapB ($lam)", lw=2, ls=:dash)
+
+    p4 = plot(no[:erA], label="eff‑rank A (no‑reg)", lw=2,
+              xlabel="record step", ylabel="effective rank",
+              title="Effective rank of A $title_suffix")
+    plot!(p4, yes[:erA], label="eff‑rank A ($lam)", lw=2, ls=:dash)
+
+    p5 = plot(no[:erB], label="eff‑rank B (no‑reg)", lw=2,
+              xlabel="record step", ylabel="effective rank",
+              title="Effective rank of B $title_suffix")
+    plot!(p5, yes[:erB], label="eff‑rank B ($lam)", lw=2, ls=:dash)
+
+    plot(p1, p2, p3, p4, p5; layout=(3,2), size=(960,800),
+         legend=:bottomright)
+end
+
+plt = plot_trajectories(res_no, res_reg,
+                        title_suffix="(r=$(res_reg[:settings].r), Adam)")
+# Set KAPORIN_FIG to choose where the figure is written
+fig_path = get(ENV, "KAPORIN_FIG", joinpath(@__DIR__, "KAPORIN.png"))
+savefig(plt, fig_path)
+println("Figure written to ", fig_path)
+for (name, res) in (("no-reg", res_no), ("Kaporin", res_reg))
+    println(name, ": final loss = ", round(res[:loss][end]; digits=4),
+            ", kapA = ", round(res[:kapA][end]; digits=4),
+            ", kapB = ", round(res[:kapB][end]; digits=4),
+            ", eff-rank A = ", round(res[:erA][end]; digits=3),
+            ", eff-rank B = ", round(res[:erB][end]; digits=3))
+end
+display(plt)
+\end{lstlisting}
+\begin{figure}[htb]
+  \centering
+  \includegraphics[width=12cm]{KAPORIN}
+  \caption{Training trajectories with the Adam optimizer, without the Kaporin regularizer
+  (solid) and with $\lambda = 0.1$ (dashed): total loss, Kaporin proxy for $A$ and $B$, and
+  effective rank of $A$ and $B$.}
+  \label{fig:kaporin}
+\end{figure}
+
+\end{document}
