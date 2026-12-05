@@ -114,3 +114,12 @@ Source: `full_sota_cpu_spark.txt` (trained Rips ANN once; Greedy vs MS16-D3B vs 
 | subset_sum | 50 | 0.0580% / 2.4 | 0.0000% / 431.8 | **0.0000%** / 3710.1 |
 | subset_sum | 200 | 0.0026% / 11.2 | 0.0000% / 20667.3 | **0.0000%** / 12489.6 |
 | subset_sum | 1000 | 0.0000% / 47.5 | 0.0000% / 1572776.8 | **0.0000%** / 16506.9 |
+
+## J. Placement NP-complete subproblem SOTA (spark-bc08, stdcell_placement, 30 inst/row)
+Source: `placement_sota_spark.txt` (module solvers: Greedy, CoreDP-r2, 0D-ANN, Rips-k2, MS16-D3B)
+
+| n | Greedy gap/time(us) | CoreDP-r2 gap/time(us) | 0D-ANN gap/time(us) | Rips-k2 gap/time(us) | MS16-D3B gap/time(us) |
+|---:|---:|---:|---:|---:|---:|
+| 50 | 0.1281% / 290.6 | 0.8800% / 156.3 | 1.9033% / 5126.3 | 0.0099% / 51835.4 | **0.0031%** / 9770.6 |
+| 200 | 0.0391% / 22.5 | 0.3517% / 30.5 | 0.5951% / 318.6 | 0.0100% / 8069.0 | **0.0022%** / 6887.3 |
+| 1000 | 0.0113% / 372.5 | 0.0833% / 393.7 | 0.1307% / 1858.2 | **0.0020%** / 12087.9 | 0.0026% / 9881.0 |

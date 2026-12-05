@@ -1,0 +1,17 @@
+trained
+regime,n,method,gap_pct,time_us
+stdcell_placement,50,Greedy,0.1281,290.6
+stdcell_placement,50,CoreDP-r2,0.8800,156.3
+stdcell_placement,50,0D-ANN,1.9033,5126.3
+stdcell_placement,50,Rips-k2,0.0099,51835.4
+stdcell_placement,50,MS16-D3B,0.0031,9770.6
+stdcell_placement,200,Greedy,0.0391,22.5
+stdcell_placement,200,CoreDP-r2,0.3517,30.5
+stdcell_placement,200,0D-ANN,0.5951,318.6
+stdcell_placement,200,Rips-k2,0.0100,8069.0
+stdcell_placement,200,MS16-D3B,0.0022,6887.3
+stdcell_placement,1000,Greedy,0.0113,372.5
+stdcell_placement,1000,CoreDP-r2,0.0833,393.7
+stdcell_placement,1000,0D-ANN,0.1307,1858.2
+stdcell_placement,1000,Rips-k2,0.0020,12087.9
+stdcell_placement,1000,MS16-D3B,0.0026,9881.0
