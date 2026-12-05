@@ -42,3 +42,5 @@ REAL SKYWATER-130 STAGE-INDEPENDENT 3-ROUND TRUST-REGION GATE SIZING (OpenROAD +
   Core2_DP       | OpenSTA WNS:  -2.1809 ns ( +22.3 ps) | OpenSTA TNS:  -16.4709 ns (  +0.31 ns) | Power: 116.000 mW | MeanTRGap: 0.058%
   ANN_0D         | OpenSTA WNS:  -2.1809 ns ( +22.3 ps) | OpenSTA TNS:  -16.4709 ns (  +0.31 ns) | Power: 116.000 mW | MeanTRGap: 0.300%
   Rips_k2        | OpenSTA WNS:  -2.1809 ns ( +22.3 ps) | OpenSTA TNS:  -16.4709 ns (  +0.31 ns) | Power: 116.000 mW | MeanTRGap: 0.000%
+  Exact_MILP     | OpenSTA WNS:  -2.1809 ns ( +22.3 ps) | OpenSTA TNS:  -16.4709 ns (  +0.31 ns) | Power: 116.000 mW | MeanTRGap: 0.000%
+
