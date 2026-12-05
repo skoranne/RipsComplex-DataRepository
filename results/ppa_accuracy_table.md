@@ -78,3 +78,21 @@ Sources: `mckp_comprehensive.txt`, `mdkp_comprehensive.txt`
 | MDKP mean gap | n=30 | Scalar/Toyoda 3.3176% | **3.2885%** | slight |
 | MDKP mean gap | n=40 | 3.2542% | 3.2542% | tie |
 | MDKP mean gap | n=50 | 3.2806% | **3.2757%** | slight |
+
+## H. Public PnR Signoff Comparison (OpenROAD/DREAMPlace+ABCDPlace + Rips k=2)
+Source: `pnr_signoff_v3.txt` (spark-bc08, TritonRoute+OpenRCX+OpenSTA)
+
+| Design | Flow | HPWL (um) | Routed WL (um) | WNS (ns) | TNS (ns) | DRC | Power (mW) |
+|---|---|---:|---:|---:|---:|---:|---:|
+| FIR4Tap | OpenROAD | 8104.3 | 8929.1 | -2.8421 | -56.6422 | 0 | 7.91 |
+| FIR4Tap | OpenROAD+Rips | **8095.7** | **8890.6** | **-2.8380** | -56.6527 | 0 | **7.90** |
+| FIR4Tap | DREAMPlace+ABCD | 8653.9 | 9442.7 | -2.8885 | -57.3126 | 0 | 7.92 |
+| FIR4Tap | DREAMPlace+ABCD+Rips | **8585.5** | **9412.3** | **-2.8780** | **-57.0105** | 0 | **7.91** |
+| FFTButterflyCh3 | OpenROAD | 50961.8 | 63954.1 | -5.2253 | -138.0227 | 0 | 58.80 |
+| FFTButterflyCh3 | OpenROAD+Rips | **50866.7** | **63655.2** | **-5.2184** | **-137.2691** | 0 | 58.80 |
+| FFTButterflyCh3 | DREAMPlace+ABCD | 49664.0 | **60283.4** | -3.3874 | **-62.1462** | 0 | 59.00 |
+| FFTButterflyCh3 | DREAMPlace+ABCD+Rips | **49533.0** | 60317.3 | **-3.3811** | -62.2407 | 0 | 59.00 |
+| ai_mac_relu_stage | OpenROAD | 119668.2 | **132838.8** | -4.2088 | -49.9127 | 0 | 134.00 |
+| ai_mac_relu_stage | OpenROAD+Rips | **119507.6** | 133039.5 | **-4.1824** | **-49.3628** | 0 | 134.00 |
+| ai_mac_relu_stage | DREAMPlace+ABCD | 120097.6 | **133437.2** | -4.5797 | -57.0049 | 0 | 134.00 |
+| ai_mac_relu_stage | DREAMPlace+ABCD+Rips | **119906.5** | 133618.8 | **-4.5422** | **-56.5913** | 0 | 134.00 |
