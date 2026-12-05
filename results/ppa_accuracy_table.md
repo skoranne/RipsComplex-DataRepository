@@ -96,3 +96,21 @@ Source: `pnr_signoff_v3.txt` (spark-bc08, TritonRoute+OpenRCX+OpenSTA)
 | ai_mac_relu_stage | OpenROAD+Rips | **119507.6** | 133039.5 | **-4.1824** | **-49.3628** | 0 | 134.00 |
 | ai_mac_relu_stage | DREAMPlace+ABCD | 120097.6 | **133437.2** | -4.5797 | -57.0049 | 0 | 134.00 |
 | ai_mac_relu_stage | DREAMPlace+ABCD+Rips | **119906.5** | 133618.8 | **-4.5422** | **-56.5913** | 0 | 134.00 |
+
+## I. CPU SOTA comparison (spark-bc08, 30 instances/row, R=1000)
+Source: `full_sota_cpu_spark.txt` (trained Rips ANN once; Greedy vs MS16-D3B vs Rips-Homotopy)
+
+| Regime | n | Greedy gap/time(us) | MS16-D3B gap/time(us) | Rips-Homotopy gap/time(us) |
+|---|---:|---:|---:|---:|
+| vlsi_gate_sizing | 50 | 2.1821% / 1213.5 | 0.1783% / 14019.6 | **0.0150%** / 53923.8 |
+| vlsi_gate_sizing | 200 | 0.3318% / 9.8 | 0.0397% / 2199.7 | **0.0039%** / 10424.5 |
+| vlsi_gate_sizing | 1000 | 0.0684% / 47.1 | 0.0043% / 75074.7 | **0.0016%** / 15527.5 |
+| stdcell_placement | 50 | 2.1290% / 1.9 | 0.1534% / 126.8 | **0.0016%** / 1732.0 |
+| stdcell_placement | 200 | 0.4622% / 7.6 | 0.0513% / 1902.6 | **0.0062%** / 8155.6 |
+| stdcell_placement | 1000 | 0.0726% / 44.8 | 0.0098% / 52187.6 | **0.0021%** / 12800.1 |
+| strongly_corr | 50 | 2.7071% / 2.1 | 0.0261% / 139.0 | **0.0002%** / 2905.0 |
+| strongly_corr | 200 | 0.5103% / 10.9 | 0.0009% / 2019.9 | **0.0000%** / 9251.3 |
+| strongly_corr | 1000 | 0.1091% / 47.4 | 0.0000% / 49249.6 | **0.0000%** / 14224.4 |
+| subset_sum | 50 | 0.0580% / 2.4 | 0.0000% / 431.8 | **0.0000%** / 3710.1 |
+| subset_sum | 200 | 0.0026% / 11.2 | 0.0000% / 20667.3 | **0.0000%** / 12489.6 |
+| subset_sum | 1000 | 0.0000% / 47.5 | 0.0000% / 1572776.8 | **0.0000%** / 16506.9 |
