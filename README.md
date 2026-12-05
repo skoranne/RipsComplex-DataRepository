@@ -34,3 +34,10 @@ GPU/PnR experiments require NVIDIA CUDA / OpenROAD / DREAMPlace / TritonRoute / 
 ## Notes
 
 Internal/non-public design artifacts (e.g. kaporin) are included only as experiment scripts/log references where available; redistribution may be restricted by original design licenses.
+
+## Status (snapshot)
+- Completed logs: `results/gpu_tcad_spark_run.txt`, `results/reviewer_gpu_suite_spark_v4.txt`, `results/standalone_spark_v5.txt`, `results/asap7_spark_v6.txt`, `results/opensta_spark_v7.txt`, `results/ibex_public_signoff.txt`, `results/unconfounded_spark_v3.txt`, `results/mdkp_comprehensive.txt`, `results/mckp_comprehensive.txt`.
+- Consolidated table: `results/ppa_accuracy_table.md`.
+- Manifest: `RESULTS_MANIFEST.md`.
+- KAPORIN testcase: `benchmarks/kaporin/`.
+- In-progress at snapshot: `pnr_signoff_comparison` rerun on spark (`log_pnr_signoff_v3.txt`).
