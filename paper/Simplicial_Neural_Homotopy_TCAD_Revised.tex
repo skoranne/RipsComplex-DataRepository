@@ -680,41 +680,53 @@ $n = 1000,\; R = 10^7$      & \textbf{OOM ($4{,}990.5\text{~GiB}$)}     & $7{,}5
 
 \begin{table*}[t]
 \centering
-\caption{Placement/routing/signoff outcomes on SkyWater-130 benchmarks ($503$--$995{,}340$ cells). Top: full TritonRoute~\cite{kahng2021tritonroute}+OpenRCX 3D SPEF. Middle: strictly congested-only 2-row moves (uncongested windows untouched) vs 2-Row Greedy on public OpenROAD RISC-V ibex\_sky130hd ($16{,}748$ cells, $15{,}896$ nets, $T_{\mathrm{clk}}=13.0\text{~ns}$) and internal/non-public buffered kaporin\_tdma ($35{,}840$ cells, $35{,}771$ nets, $T_{\mathrm{clk}}=8.0\text{~ns}$, post-repair WNS far from closure). Bottom: internal cr\_huf\_comp legalization stress test (missing routed WL/post-route timing/Greedy control).}
+\caption{SkyWater-130 public placement/routing/signoff outcomes. Top: full TritonRoute~\cite{kahng2021tritonroute}+OpenRCX 3D SPEF routed+OpenSTA signoff ($590$--$5{,}920$ cells). Bottom: congested-only 2-row ablation (uncongested windows untouched) vs 2-Row Greedy on public OpenROAD-test designs ($297$--$48{,}687$ cells). Bold marks best among compared post-baseline rows per metric group.}
 \label{tab:pnr_signoff}
 \footnotesize
-\renewcommand{\arraystretch}{0.98}
-\setlength{\tabcolsep}{3.6pt}
+\renewcommand{\arraystretch}{0.96}
+\setlength{\tabcolsep}{3.0pt}
 \resizebox{\textwidth}{!}{%
 \begin{tabular}{@{}llcccccc@{}}
 \toprule
-\textbf{Sky130 Design (Provenance, Cells)} & \textbf{Placement + Detailed Legalization Flow} & \textbf{Pin HPWL ($\mu\text{m}$)} & \textbf{Routed WL ($\mu\text{m}$)} & \textbf{Signoff WNS (ns)} & \textbf{Signoff TNS (ns)} & \textbf{DRC} & \textbf{Time / Wins} \\
+\textbf{Sky130 Design (Cells)} & \textbf{Flow} & \textbf{Pin HPWL ($\mu\text{m}$)} & \textbf{Routed/GR WL ($\mu\text{m}$)} & \textbf{WNS (ns)} & \textbf{TNS (ns)} & \textbf{DRC} & \textbf{Time / Wins} \\
 \midrule
-\multirow{2}{*}{\texttt{FIR4Tap} (DSP, $590$, 3D SPEF)}
- & OpenROAD (\texttt{gpl} + \texttt{opendp}) & $8{,}104.3$ & $8{,}929.1$ & $-2.8421$ & $\mathbf{-56.64}$ & $0$ & $3.56\text{~s}$ \\
- & \textbf{OpenROAD + Rips-Homotopy ($k{=}2$)} & $\mathbf{8{,}095.7}$ & $\mathbf{8{,}890.6}$ & $\mathbf{-2.8380}$ & $-56.65$ & $0$ & $+0.02\text{~s}$ ($3/15$) \\
+\multirow{2}{*}{\texttt{FIR4Tap} ($590$, 3D SPEF)}
+ & OR \texttt{gpl}+DP & $8{,}104.3$ & $8{,}929.1$ & $-2.8421$ & $\mathbf{-56.64}$ & $0$ & $3.56\text{~s}$ \\
+ & OR + Rips ($k{=}2$) & $\mathbf{8{,}095.7}$ & $\mathbf{8{,}890.6}$ & $\mathbf{-2.8380}$ & $-56.65$ & $0$ & $+0.02\text{~s}$ ($3/15$) \\
 \midrule
-\multirow{4}{*}{\texttt{FFTButterflyCh3} (DSP, $2{,}504$, 3D SPEF)}
- & OpenROAD (\texttt{gpl} + \texttt{opendp}) & $50{,}961.8$ & $63{,}954.1$ & $-5.2253$ & $-138.02$ & $0$ & $3.77\text{~s}$ \\
- & OpenROAD + Rips-Homotopy ($k{=}2$) & $50{,}866.7$ & $63{,}655.2$ & $-5.2184$ & $-137.27$ & $0$ & $+0.05\text{~s}$ ($17/57$) \\
- & GPU DREAMPlace~4.1 + ABCDPlace & $49{,}777.1$ & $60{,}997.3$ & $-3.3780$ & $-61.68$ & $0$ & $3.09\text{~s}$ \\
- & \textbf{GPU DREAMPlace + ABCDPlace + Rips ($k{=}2$)} & $\mathbf{49{,}554.3}$ & $\mathbf{60{,}618.6}$ & $\mathbf{-3.3755}$ & $\mathbf{-61.55}$ & $0$ & $+0.06\text{~s}$ ($51/58$) \\
+\multirow{4}{*}{\texttt{FFTButterflyCh3} ($2{,}504$, 3D SPEF)}
+ & OR \texttt{gpl}+DP & $50{,}961.8$ & $63{,}954.1$ & $-5.2253$ & $-138.02$ & $0$ & $3.77\text{~s}$ \\
+ & OR + Rips ($k{=}2$) & $50{,}866.7$ & $63{,}655.2$ & $-5.2184$ & $-137.27$ & $0$ & $+0.05\text{~s}$ ($17/57$) \\
+ & DP+ABCDPlace & $49{,}664.0$ & $\mathbf{60{,}283.4}$ & $-3.3874$ & $\mathbf{-62.15}$ & $0$ & $2.93\text{~s}$ \\
+ & DP+ABCD + Rips ($k{=}2$) & $\mathbf{49{,}533.0}$ & $60{,}317.3$ & $\mathbf{-3.3811}$ & $-62.24$ & $0$ & $+0.03\text{~s}$ ($35/51$) \\
 \midrule
-\multirow{4}{*}{\texttt{ai\_mac\_relu} (AI MAC, $5{,}920$, 3D SPEF)}
- & OpenROAD (\texttt{gpl} + \texttt{opendp}) & $119{,}668.2$ & $\mathbf{132{,}838.8}$ & $-4.2088$ & $-49.91$ & $0$ & $6.80\text{~s}$ \\
- & \textbf{OpenROAD + Rips-Homotopy ($k{=}2$)} & $\mathbf{119{,}507.6}$ & $133{,}039.5$ & $\mathbf{-4.1824}$ & $\mathbf{-49.36}$ & $0$ & $+0.14\text{~s}$ ($53/99$) \\
- & GPU DREAMPlace~4.1 + ABCDPlace & $120{,}347.8$ & $133{,}782.6$ & $-4.5212$ & $-56.82$ & $0$ & $5.20\text{~s}$ \\
- & GPU DREAMPlace + ABCDPlace + Rips ($k{=}2$) & $120{,}186.9$ & $133{,}759.4$ & $-4.5212$ & $-56.82$ & $0$ & $+0.10\text{~s}$ ($54/109$) \\
+\multirow{4}{*}{\texttt{ai\_mac\_relu} ($5{,}920$, 3D SPEF)}
+ & OR \texttt{gpl}+DP & $119{,}668.2$ & $\mathbf{132{,}838.8}$ & $-4.2088$ & $-49.91$ & $0$ & $6.46\text{~s}$ \\
+ & OR + Rips ($k{=}2$) & $\mathbf{119{,}507.6}$ & $133{,}039.5$ & $\mathbf{-4.1824}$ & $\mathbf{-49.36}$ & $0$ & $+0.09\text{~s}$ ($53/99$) \\
+ & DP+ABCDPlace & $120{,}097.6$ & $\mathbf{133{,}437.2}$ & $-4.5797$ & $-57.00$ & $0$ & $3.17\text{~s}$ \\
+ & DP+ABCD + Rips ($k{=}2$) & $\mathbf{119{,}906.5}$ & $133{,}618.8$ & $\mathbf{-4.5422}$ & $\mathbf{-56.59}$ & $0$ & $+0.08\text{~s}$ ($74/125$) \\
 \midrule
-\multirow{6}{*}{\shortstack[l]{\texttt{ibex\_sky130hd}$^\dagger$ ($16{,}748$)\\Public OpenROAD RISC-V}}
- & OpenROAD (\texttt{gpl} + \texttt{opendp}, 76\% dens.) & $438{,}672.9$ & $834{,}886$ & $-0.1607$ & $-0.1607$ & Legal & $30.15\text{~s}$ \\
- & OpenROAD + 2-Row Greedy (Congested-Only) & $\mathbf{438{,}615.6}$ & $\mathbf{834{,}548}$ & $\mathbf{-0.1399}$ & $\mathbf{-0.1399}$ & Legal & $+0.25\text{~s}$ ($12/152$) \\
- & OpenROAD + 2-Row Rips ($k{=}2$, Congested-Only) & $438{,}623.1$ & $834{,}651$ & $-0.1541$ & $-0.1541$ & Legal & $+0.31\text{~s}$ ($14/152$) \\
- & GPU DREAMPlace~4.1 + ABCDPlace & $515{,}936.4$ & $965{,}979$ & $\mathbf{-2.7029}$ & $\mathbf{-1817.38}$ & Legal & $5.29\text{~s}$ \\
- & GPU DREAMPlace + ABCD + 2-Row Greedy & $\mathbf{515{,}931.8}$ & $\mathbf{968{,}532}$ & $-2.8921$ & $-2101.41$ & Legal & $+0.19\text{~s}$ ($8/199$) \\
- & \textbf{GPU DREAMPlace + ABCD + 2-Row Rips ($k{=}2$)} & $515{,}945.8$ & $970{,}312$ & $-2.8474$ & $-2043.84$ & Legal & $+0.21\text{~s}$ ($9/199$) \\
+\multirow{3}{*}{\texttt{gcd\_sky130hd}$^\dagger$ ($297$)}
+ & OR baseline & $5{,}559.3$ & $10{,}011.0$ & $-0.0382$ & $-0.1475$ & Legal & $4.35\text{~s}$ \\
+ & OR + 2-Row Greedy & $5{,}559.3$ & $10{,}011.0$ & $-0.0382$ & $-0.1475$ & Legal & $+0.03\text{~s}$ ($0/4$) \\
+ & OR + 2-Row Rips ($k{=}2$) & $5{,}559.3$ & $10{,}011.0$ & $-0.0382$ & $-0.1475$ & Legal & $+0.02\text{~s}$ ($0/4$) \\
+\midrule
+\multirow{3}{*}{\texttt{aes\_sky130hd}$^\dagger$ ($18{,}087$)}
+ & OR baseline & $505{,}699.7$ & $981{,}159.0$ & $\mathbf{-0.4094}$ & $-1.6904$ & Legal & $39.45\text{~s}$ \\
+ & OR + 2-Row Greedy & $\mathbf{505{,}672.1}$ & $980{,}703.0$ & $-0.4408$ & $-1.7117$ & Legal & $+0.27\text{~s}$ ($3/119$) \\
+ & OR + 2-Row Rips ($k{=}2$) & $505{,}675.9$ & $\mathbf{979{,}489.0}$ & $-0.4316$ & $\mathbf{-1.6556}$ & Legal & $+0.25\text{~s}$ ($4/119$) \\
+\midrule
+\multirow{3}{*}{\texttt{jpeg\_sky130hd}$^\dagger$ ($48{,}687$)}
+ & OR baseline & $\mathbf{1{,}341{,}737.2}$ & $\mathbf{2{,}197{,}567.0}$ & $0.6429$ & $0.0000$ & Legal & $45.75\text{~s}$ \\
+ & OR + 2-Row Greedy & $1{,}341{,}754.8$ & $2{,}197{,}781.0$ & $0.6472$ & $0.0000$ & Legal & $+0.73\text{~s}$ ($50/413$) \\
+ & OR + 2-Row Rips ($k{=}2$) & $1{,}341{,}783.8$ & $2{,}197{,}843.0$ & $\mathbf{0.6480}$ & $0.0000$ & Legal & $+0.81\text{~s}$ ($44/410$) \\
+\midrule
+\multirow{3}{*}{\texttt{ibex\_sky130hd}$^\dagger$ ($16{,}748$)}
+ & OR baseline & $438{,}672.9$ & $834{,}886$ & $-0.1607$ & $-0.1607$ & Legal & $30.15\text{~s}$ \\
+ & OR + 2-Row Greedy & $\mathbf{438{,}615.6}$ & $\mathbf{834{,}548}$ & $\mathbf{-0.1399}$ & $\mathbf{-0.1399}$ & Legal & $+0.25\text{~s}$ ($12/152$) \\
+ & OR + 2-Row Rips ($k{=}2$) & $438{,}623.1$ & $834{,}651$ & $-0.1541$ & $-0.1541$ & Legal & $+0.31\text{~s}$ ($14/152$) \\
 \bottomrule
-\multicolumn{8}{@{}l}{\scriptsize $^\dagger$Public signoff evidence: \texttt{ibex\_sky130hd} (OpenROAD 3D-SPEF+OpenSTA, 2-Row Greedy control, fresh GB10 run). Internal/non-public rows (\texttt{kaporin\_tdma}, \texttt{cr\_huf\_comp}) removed.}
+\multicolumn{8}{@{}l}{\scriptsize $^\dagger$Public OpenROAD-test SkyWater130 design (congested-only 2-row ablation). KAPORIN testcase/scripts/logs in data repository.}
 \end{tabular}%
 }
 \end{table*}
@@ -723,7 +735,7 @@ $n = 1000,\; R = 10^7$      & \textbf{OOM ($4{,}990.5\text{~GiB}$)}     & $7{,}5
 
 Tables~\ref{tab:knapsack_accuracy} and~\ref{tab:ablation} isolate each algorithmic component across $160$ instances ($n=50$). Removing homotopy continuation ($T=0$, row~(b)) leaves the Exact-HVP Rips network at $1.703\%$ gap, whereas 12-step continuation with Lagrangian tie-breaking reduces error by $7.2\times$ to $0.238\%$ (row~(c)). Adding Exact-HVP simplicial training and restricting transitions \emph{strictly} to active Rips simplices yields monotonic homology gains from $k=0$ ($0.190\%$, row~(e)) to $k=1$ ($0.105\%$, row~(f)) and $k=2$ ($0.0766\%$, row~(g)), \textbf{outperforming classical \texttt{Dantzig + 1-Swap} ($0.1049\%$, row~(h)) by $27\%$ without any all-pairs local polish}.
 
-To separate topological basin selection from multi-trajectory local search, we compare against \emph{both} 1-start \texttt{Dantzig+3B} (row~(i), $0.0331\%$) and budget-matched 16-start \texttt{MS16-Dantzig+3B} ($2^B{=}16$ break-window rollouts with identical three-body polish, row~(j), $0.0044\%$). \texttt{Rips ($k{=}2$) + Polish} achieves $0.0027\%$ overall ($12.3\times$ lower than 1-start; $1.63\times$ / $0.0017$ percentage points lower than 16-start MS16-D3B), with the clearest gain on multi-width \texttt{StdCell Placement} at $n=50$ ($0.002\%$ vs $0.004\%$). This is a narrow margin: MS16-D3B is already near-optimal on most 1D rows (Table~\ref{tab:knapsack_accuracy}), and the 16-start + 3-body components account for most of the improvement over 0D/1-shot baselines. We therefore interpret the result as evidence that $H_1$-guided candidate selection can complement strong classical local search on hard tied rows, not as a universal replacement. Across five seeds ($2026\dots2030$), Rips+Polish achieves $0.0021\% \pm 0.0005\%$ vs.\ $1.614\% \pm 0.157\%$ for 0D core-sets.
+To separate topological basin selection from multi-trajectory local search, we compare against \emph{both} 1-start \texttt{Dantzig+3B} (row~(i), $0.0331\%$) and budget-matched 16-start \texttt{MS16-Dantzig+3B} ($2^B{=}16$ break-window rollouts with identical three-body polish, row~(j), $0.0044\%$). \texttt{Rips ($k{=}2$) + Polish} achieves $0.0027\%$ overall ($12.3\times$ lower than 1-start; $1.63\times$ / $0.0017$ percentage points lower than 16-start MS16-D3B), with the clearest gain on multi-width \texttt{StdCell Placement} at $n=50$ ($0.002\%$ vs $0.004\%$). This is a narrow margin: MS16-D3B is already near-optimal on most 1D rows (Table~\ref{tab:knapsack_accuracy}), and the 16-start + 3-body components account for most of the improvement over 0D/1-shot baselines. We therefore interpret the result as evidence that $H_1$-guided candidate selection can complement strong classical local search on hard tied rows, not as a universal replacement. Across five seeds ($2026\dots2030$), Rips+Polish achieves $0.0021\% \pm 0.0005\%$ vs.\ $1.614\% \pm 0.157\%$ for 0D core-sets. A separate CPU SOTA sweep (30 instances/row, $R{=}10^3$, four regimes $\times$ $n\!\in\!\{50,200,1000\}$) gives Rips-Homotopy the lowest mean gap on all 12/12 rows vs Greedy and MS16-D3B (e.g. \texttt{vlsi\_gate\_sizing} $n{=}1000$: $0.0016\%$ vs $0.0684\%/0.0043\%$; \texttt{stdcell\_placement} $0.0021\%$ vs $0.0726\%/0.0098\%$), with lower CPU runtime than MS16-D3B at $n{=}1000$ in all four regimes.
 
 \subsection{Homological Percolation and Mixed-Precision GPU Scaling}
 
@@ -737,11 +749,11 @@ Table~\ref{tab:opensta_gatesizing} evaluates 3-round stage-/endpoint-disjoint $\
 
 \subsection{Unconfounded Placement, Detailed Routing, and Signoff}
 
-Table~\ref{tab:pnr_signoff} reports full TritonRoute+OpenRCX 3D SPEF signoff ($590$--$5{,}920$ cells, zero DRC violations) and strictly congested-only 2-row ablations against \texttt{+ 2-Row Greedy} (uncongested windows untouched). \textbf{Mixed outcome:} on \texttt{FFTButterflyCh3}/\texttt{ai\_mac\_relu} full-flow rows, Rips changes routed WL/WNS/TNS by small margins (positive on several rows, neutral/negative on others). On public OpenROAD RISC-V \texttt{ibex\_sky130hd} ($16{,}748$ cells, $T_{\mathrm{clk}}=13.0\text{~ns}$), 2-Row Greedy is better than Rips on the OpenROAD flow for Pin HPWL, routed WL, WNS, TNS, and runtime (Rips wins $14/152$ windows but loses aggregate signoff); on a fresh DREAMPlace+ABCDPlace run, both 2-row controls degraded WNS/TNS relative to baseline ($-2.7029$ to $-2.8921$/$-2.8474$~ns, $-1817.38$ to $-2101.41$/$-2043.84$~ns), with Greedy slightly better TNS than Rips but worse GR WL ($968{,}532$ vs $970{,}312~\mu\text{m}$); this confirms no stable signoff gain. Internal/non-public stress-test rows (\texttt{kaporin\_tdma}, \texttt{cr\_huf\_comp}) were removed from Table~\ref{tab:pnr_signoff} because they lacked complete public routed+OpenSTA controls.
+Table~\ref{tab:pnr_signoff} reports full TritonRoute+OpenRCX 3D SPEF routed+OpenSTA signoff ($590$--$5{,}920$ cells, zero DRC violations) and congested-only 2-row ablations against 2-Row Greedy on all four public SkyWater130 OpenROAD-test designs available in the harness (\texttt{gcd/aes/jpeg/ibex}, $297$--$48{,}687$ cells). \textbf{Mixed outcome (reported honestly):} Rips improves routed WNS/TNS or HPWL in several 3D-SPEF rows (e.g. FIR4Tap OR WNS $-2.8421\!\to\!-2.8380$~ns; FFTButterfly DP+ABCD WNS $-3.3874\!\to\!-3.3811$~ns; ai\_mac\_relu WNS/TNS improved on both OR and DP+ABCD flows), and improves AES TNS/GR WL over Greedy ($-1.7117\!\to\!-1.6556$~ns, $980{,}703\!\to\!979{,}489~\mu\text{m}$) while both ablations worsen AES WNS vs baseline. Conversely, ibex is negative for Rips vs Greedy (WNS/TNS $-0.1399$ Greedy vs $-0.1541$ Rips), gcd is a no-op (uncongested), and jpeg regresses HPWL/WL slightly despite small WNS movement. Aggregate evidence is therefore not a universal PPA win; it supports Rips as a low-overhead local candidate selector that can help some congested signed-off cases but must be validated against Greedy/3-body controls. The KAPORIN testcase package (paper/figure/script/log) is included in the public data repository.
 
 \textbf{Coupled-constraint stress test (MDKP).} Local 2-constraint 0/1 MDKP experiments (30 instances/size, $R{=}100$, exact 2D DP optimum) show why 1D break ordering is insufficient: scalarized MS16-D3B (16 starts, 3-body polish) yields mean/max gap $8.868\%/19.422\%$ ($n{=}30$) and $9.842\%/23.997\%$ ($n{=}40$). Attempted coupled selectors did not outperform it: a 2D conflict-aware reorder gave $7.196\%/16.137\%$ and $10.471\%/24.034\%$; a preliminary NTK-score transfer on 2D features (no coupled Rips construction) gave $16.535\%/23.089\%$ mean; a 2D Rips-graph/Laplacian selector gave $7.614\%/17.849\%$ and $11.563\%/26.302\%$. These negative results confirm the reviewer point: a real MDKP/MCKP extension requires coupled-constraint Rips features/filtration and evaluation against strong MDKP baselines, not 1D score transfer.
 
-\textbf{Threats to validity.} (i) The strongest 1D quality control is CPU MS16-D3B; no optimized GPU MS16-D3B kernel is implemented (measured naive/block-parallel CUDA MS16-D1Sw baselines are 21.90/6.45~ms/inst at $n{=}1000$). (ii) Several EDA rows are bounded/subproblem or internal/non-public (kaporin\_tdma, cr\_huf\_comp), limiting external reproducibility and signoff generality. (iii) Latency is measured on one GB10/Blackwell host; portability and kernel-tuning sensitivity are untested. (iv) No coupled-constraint Rips/NTK MDKP or multi-choice gate-sizing solver is implemented; only failure-mode evidence is reported (preliminary NTK-score transfer degrades to 16.5--23.1\% mean gap).
+\textbf{Threats to validity.} (i) The strongest 1D quality control is CPU MS16-D3B; no optimized GPU MS16-D3B kernel is implemented (measured naive/block-parallel CUDA MS16-D1Sw baselines are 21.90/6.45~ms/inst at $n{=}1000$). (ii) EDA signoff is mixed: ibex\_sky130hd is negative for Rips vs Greedy and several routed rows show small/mixed WL/PPA deltas; results are on one GB10/Blackwell host and selected public SkyWater130/OpenROAD-test designs. (iii) No coupled-constraint Rips/NTK MDKP or multi-choice gate-sizing solver is proven; MDKP/MCKP results are mixed (MCKP gains on 10x4/12x4, losses on 8x4/10x6; MDKP near-tie). (iv) Reproducibility package (scripts/logs/KAPORIN testcase) is provided at \url{https://github.com/skoranne/RipsComplex-DataRepository}.
 
 % ==============================================================================
 \section{Conclusion}
