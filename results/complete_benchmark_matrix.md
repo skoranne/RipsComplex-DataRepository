@@ -79,3 +79,14 @@ Sources: `mckp_comprehensive.txt`, `mdkp_comprehensive.txt`
 - **Clear wins:** 1D accuracy 12/12 CPU rows; GPU quality+throughput vs exact/core DP; placement n=1000 gap best; several PnR WNS/TNS improvements; ANN training 1.19s O(M) + fixed-shape inference.
 - **Mixed/parity:** ASAP7/OpenSTA mostly tie Exact MILP; PnR WL/power small mixed; MCKP/MDKP mixed.
 - **Losses/limits:** ibex public signoff vs 2-Row Greedy; some MCKP sizes; not a universal PPA win.
+
+## 6b) Additional public OpenROAD designs (spark-bc08, congested-only 2-row ablation)
+Source: `gcd_public_signoff.txt` (gcd_sky130hd, ORFS/OpenROAD test verilog), `aes_public_signoff.txt` (pending/when complete)
+
+| Design | Flow | HPWL (um) | GR WL (um) | WNS (ns) | TNS (ns) | Win/Loss |
+|---|---|---:|---:|---:|---:|---|
+| gcd_sky130hd (297 cells) | OpenROAD gpl+opendp | 5559.3 | 10011.0 | -0.0382 | -0.1475 | baseline |
+| gcd_sky130hd | OR + 2-Row Greedy | 5559.3 | 10011.0 | -0.0382 | -0.1475 | no-op (0/4 wins) |
+| gcd_sky130hd | OR + 2-Row Rips(k=2) | 5559.3 | 10011.0 | -0.0382 | -0.1475 | no-op (0/4 wins) |
+
+Note: GCD is small/uncongested; 2-row ablation found no improving moves (honest negative/no-op).

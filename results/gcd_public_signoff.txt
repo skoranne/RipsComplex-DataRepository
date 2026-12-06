@@ -1,0 +1,18 @@
+ERROR: LoadError: UndefVarError: `ref_dp_gr` not defined in `Main`
+Suggestion: check for spelling errors or missing imports.
+Stacktrace:
+ [1] run_gcd_public()
+   @ Main ~/RipsComplex_exp/gcd_public_signoff.jl:179
+ [2] top-level scope
+   @ ~/RipsComplex_exp/gcd_public_signoff.jl:186
+ [3] include(mod::Module, _path::String)
+   @ Base ./Base.jl:309
+ [4] exec_options(opts::Base.JLOptions)
+   @ Base ./client.jl:344
+ [5] _start()
+   @ Base ./client.jl:577
+in expression starting at /home/skoranne/RipsComplex_exp/gcd_public_signoff.jl:186
+=== Public OpenROAD RISC-V gcd_sky130hd (297 cells, 285 nets, T_clk=4.000 ns, Congested-Only 2-Row Ablation) ===
+  OpenROAD (gpl+opendp)          | HPWL:    5559.3 um | GR WL:   10011.0 um | WNS:  -0.0382 ns | TNS:   -0.1475 ns | PlaceT: 4.35s
+  OpenROAD + 2-Row Greedy        | HPWL:    5559.3 um | GR WL:   10011.0 um | WNS:  -0.0382 ns | TNS:   -0.1475 ns | +2R-Greedy: 0.03s (0/4 wins)
+  OpenROAD + 2-Row Rips (k=2)    | HPWL:    5559.3 um | GR WL:   10011.0 um | WNS:  -0.0382 ns | TNS:   -0.1475 ns | +2R-Rips:   0.02s (0/4 wins)
