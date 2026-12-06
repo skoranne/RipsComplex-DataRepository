@@ -1,0 +1,18 @@
+ERROR: LoadError: UndefVarError: `ref_dp_gr` not defined in `Main`
+Suggestion: check for spelling errors or missing imports.
+Stacktrace:
+ [1] run_jpeg_public()
+   @ Main ~/RipsComplex_exp/jpeg_public_signoff.jl:179
+ [2] top-level scope
+   @ ~/RipsComplex_exp/jpeg_public_signoff.jl:186
+ [3] include(mod::Module, _path::String)
+   @ Base ./Base.jl:309
+ [4] exec_options(opts::Base.JLOptions)
+   @ Base ./client.jl:344
+ [5] _start()
+   @ Base ./client.jl:577
+in expression starting at /home/skoranne/RipsComplex_exp/jpeg_public_signoff.jl:186
+=== Public OpenROAD jpeg_sky130hd (48687 cells, 58008 nets, T_clk=8.000 ns, Congested-Only 2-Row Ablation) ===
+  OpenROAD (gpl+opendp)          | HPWL: 1341737.2 um | GR WL: 2197567.0 um | WNS:   0.6429 ns | TNS:    0.0000 ns | PlaceT: 45.75s
+  OpenROAD + 2-Row Greedy        | HPWL: 1341754.8 um | GR WL: 2197781.0 um | WNS:   0.6472 ns | TNS:    0.0000 ns | +2R-Greedy: 0.73s (50/413 wins)
+  OpenROAD + 2-Row Rips (k=2)    | HPWL: 1341783.8 um | GR WL: 2197843.0 um | WNS:   0.6480 ns | TNS:    0.0000 ns | +2R-Rips:   0.81s (44/410 wins)

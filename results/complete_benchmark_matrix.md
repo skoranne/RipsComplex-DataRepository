@@ -91,5 +91,8 @@ Source: `gcd_public_signoff.txt` (gcd_sky130hd, ORFS/OpenROAD test verilog), `ae
 | aes_sky130hd (18087 cells) | OpenROAD gpl+opendp | 505699.7 | 981159.0 | -0.4094 | -1.6904 | baseline |
 | aes_sky130hd | OR + 2-Row Greedy | 505672.1 | 980703.0 | -0.4408 | -1.7117 | WNS/TNS worse, HPWL/WL better (3/119) |
 | aes_sky130hd | OR + 2-Row Rips(k=2) | 505675.9 | 979489.0 | **-0.4316** | **-1.6556** | **TNS/WL better vs Greedy; WNS mixed** (4/119) |
+| jpeg_sky130hd (48687 cells) | OpenROAD gpl+opendp | 1341737.2 | 2197567.0 | 0.6429 | 0.0000 | baseline |
+| jpeg_sky130hd | OR + 2-Row Greedy | 1341754.8 | 2197781.0 | 0.6472 | 0.0000 | WNS slightly better, HPWL/WL worse |
+| jpeg_sky130hd | OR + 2-Row Rips(k=2) | 1341783.8 | 2197843.0 | 0.6480 | 0.0000 | WNS slightly better, HPWL/WL worse |
 
-Note: GCD is small/uncongested no-op. AES shows mixed signoff (Rips better TNS/WL than Greedy, both worse WNS than baseline). JPEG running.
+Note: GCD small/uncongested no-op. AES/jpeg mixed (no clear PPA win). All sky130hd OpenROAD-test public designs available in this harness were run (ibex,gcd,aes,jpeg).
