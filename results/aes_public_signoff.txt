@@ -1,0 +1,18 @@
+ERROR: LoadError: UndefVarError: `ref_dp_gr` not defined in `Main`
+Suggestion: check for spelling errors or missing imports.
+Stacktrace:
+ [1] run_aes_public()
+   @ Main ~/RipsComplex_exp/aes_public_signoff.jl:179
+ [2] top-level scope
+   @ ~/RipsComplex_exp/aes_public_signoff.jl:186
+ [3] include(mod::Module, _path::String)
+   @ Base ./Base.jl:309
+ [4] exec_options(opts::Base.JLOptions)
+   @ Base ./client.jl:344
+ [5] _start()
+   @ Base ./client.jl:577
+in expression starting at /home/skoranne/RipsComplex_exp/aes_public_signoff.jl:186
+=== Public OpenROAD aes_sky130hd (18087 cells, 17474 nets, T_clk=3.740 ns, Congested-Only 2-Row Ablation) ===
+  OpenROAD (gpl+opendp)          | HPWL:  505699.7 um | GR WL:  981159.0 um | WNS:  -0.4094 ns | TNS:   -1.6904 ns | PlaceT: 39.45s
+  OpenROAD + 2-Row Greedy        | HPWL:  505672.1 um | GR WL:  980703.0 um | WNS:  -0.4408 ns | TNS:   -1.7117 ns | +2R-Greedy: 0.27s (3/119 wins)
+  OpenROAD + 2-Row Rips (k=2)    | HPWL:  505675.9 um | GR WL:  979489.0 um | WNS:  -0.4316 ns | TNS:   -1.6556 ns | +2R-Rips:   0.25s (4/119 wins)

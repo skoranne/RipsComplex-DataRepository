@@ -88,5 +88,8 @@ Source: `gcd_public_signoff.txt` (gcd_sky130hd, ORFS/OpenROAD test verilog), `ae
 | gcd_sky130hd (297 cells) | OpenROAD gpl+opendp | 5559.3 | 10011.0 | -0.0382 | -0.1475 | baseline |
 | gcd_sky130hd | OR + 2-Row Greedy | 5559.3 | 10011.0 | -0.0382 | -0.1475 | no-op (0/4 wins) |
 | gcd_sky130hd | OR + 2-Row Rips(k=2) | 5559.3 | 10011.0 | -0.0382 | -0.1475 | no-op (0/4 wins) |
+| aes_sky130hd (18087 cells) | OpenROAD gpl+opendp | 505699.7 | 981159.0 | -0.4094 | -1.6904 | baseline |
+| aes_sky130hd | OR + 2-Row Greedy | 505672.1 | 980703.0 | -0.4408 | -1.7117 | WNS/TNS worse, HPWL/WL better (3/119) |
+| aes_sky130hd | OR + 2-Row Rips(k=2) | 505675.9 | 979489.0 | **-0.4316** | **-1.6556** | **TNS/WL better vs Greedy; WNS mixed** (4/119) |
 
-Note: GCD is small/uncongested; 2-row ablation found no improving moves (honest negative/no-op).
+Note: GCD is small/uncongested no-op. AES shows mixed signoff (Rips better TNS/WL than Greedy, both worse WNS than baseline). JPEG running.
